@@ -225,6 +225,44 @@ describe('recoverable writes', () => {
     expect(op!.state).toBe('interrupted');
     expect(h.saved!.operations[0]!.writes[0]!.before).toBe('before');
   });
+  it('drops a stale unfinished summary write once the note moved on, instead of blocking for good (0.3.17)', async () => {
+    const h = harness({ '2026-12-04.md': 'before', 'summary.md': 'old' });
+    const op = await h.journal.perform([h.change('2026-12-04.md', 'before', 'after')], 'Toggle completion', true);
+    h.fail('summary.md');
+    await expect(h.journal.append(op!, h.change('summary.md', 'old', 'new'))).rejects.toThrow();
+    h.fail(''); h.files.set('2026-12-04.md', 'after, then more work');
+    // A later summary update changed the summary too, so the stopped write cannot be replayed.
+    h.files.set('summary.md', 'old, updated since');
+    await expect(h.journal.retry(op!)).rejects.toThrow('was edited after this change stopped');
+    // A note edit is never dropped.
+    expect(await h.journal.dropDerived(op!, path => path === 'nothing.md')).toBe(false);
+    expect(op!.state).toBe('interrupted');
+    expect(await h.journal.dropDerived(op!, path => path === 'summary.md')).toBe(true);
+    expect(op!).toMatchObject({ state: 'done', summaryPending: true });
+    expect(op!.writes.map(w => [w.path, w.state])).toEqual([['2026-12-04.md', 'saved']]);
+    expect(op!.resolution?.reason).toContain('recalculated from the current notes');
+    expect([h.files.get('2026-12-04.md'), h.files.get('summary.md')]).toEqual(['after, then more work', 'old, updated since']);
+    expect(h.saved!.operations[0]!.state).toBe('done');
+  });
+  it('keeps a manual edit out of summary recovery when dropping a stale project registration', async () => {
+    const path = '@planner-project-registry';
+    const h = harness({ 'day.md': 'before', [path]: 'old' });
+    const op = (await h.journal.perform([h.change('day.md', 'before', 'after')], 'Edit'))!;
+    h.fail(path);
+    await expect(h.journal.append(op, h.change(path, 'old', 'new'))).rejects.toThrow('disk failure');
+    expect(await h.journal.dropDerived(op, key => key === path)).toBe(true);
+    expect(h.saved!.operations[0]).toMatchObject({ state: 'done', summaryPending: false });
+  });
+  it('finishes a change whose writes were all saved, even after the note was edited (0.3.21)', async () => {
+    const h = harness();
+    const op = (await h.journal.perform([h.change('day.md', 'before', 'after')], 'Edit', true))!;
+    // Obsidian closed after the write was saved, before the change was marked done.
+    op.state = 'interrupted'; h.files.set('day.md', 'after, then more work');
+    await h.journal.retry(op);
+    expect(op.state).toBe('done');
+    expect(op.resolution?.reason).toContain('only the final mark was missing');
+    expect(h.files.get('day.md')).toBe('after, then more work');
+  });
   it('detects interrupted writes on restart without changing sources', async () => {
     const h = harness();
     const op = await h.journal.perform([h.change('day.md', 'before', 'after')], 'Edit', true);

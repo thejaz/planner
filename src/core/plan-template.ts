@@ -1,4 +1,4 @@
-import { totalLine } from './syntax';
+import { dayBodyLines, totalLine } from './syntax';
 import { applyPatches, changeOf, Conflict, footerPatches, makeDay, patch } from './changes';
 import { DEFAULT_CODES } from './model';
 import type { Change, Day, Line, Patch } from './model';
@@ -13,10 +13,8 @@ export interface PlanReplacement {
 
 function headings(day: Day): Map<string, Line> {
   const result = new Map<string, Line>();
-  let fenced = false;
-  for (const line of day.lines) {
-    if (/^\s*(```|~~~)/.test(line.raw)) { fenced = !fenced; continue; }
-    const name = !fenced && /^###\s+(.+?)\s*$/.exec(line.raw)?.[1];
+  for (const line of dayBodyLines(day.lines)) {
+    const name = /^###\s+(.+?)\s*$/.exec(line.raw)?.[1];
     if (!name) continue;
     if (result.has(name)) throw new Error(`More than one “${name}” section. Give each section a unique heading before replacing the plan.`);
     result.set(name, line);
@@ -60,7 +58,7 @@ export function replacePlan(day: Day, routine: string, codes = DEFAULT_CODES): P
   if (newSections.length) {
     const firstFooter = day.footers[0]?.line ?? day.lines.length;
     const lastEntry = day.entries.at(-1)?.line ?? -1;
-    const divider = day.lines.filter(l => l.index > lastEntry && l.index < firstFooter && /^---\s*$/.test(l.raw)).at(-1);
+    const divider = dayBodyLines(day.lines).filter(l => l.index > lastEntry && l.index < firstFooter && /^---\s*$/.test(l.raw)).at(-1);
     const at = divider?.start ?? day.lines[firstFooter]?.start ?? day.text.length;
     const prefix = at && !day.text.slice(0, at).endsWith(day.eol + day.eol) ? (day.text.slice(0, at).endsWith(day.eol) ? day.eol : day.eol + day.eol) : '';
     edits.push(patch(day.text, at, at, prefix + newSections.join('')));

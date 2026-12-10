@@ -19,7 +19,7 @@ try {
   window.contextFixture={archive,main};
   const store=async(p,text)=>{const f=app.vault.getAbstractFileByPath(p);if(f)await app.vault.modify(f,text);else await app.vault.create(p,text);};
   if(!app.vault.getAbstractFileByPath('Archive'))await app.vault.createFolder('Archive');
-  await store(archive,'### Days\n2010-02-02 = 20 😣 ==keep annotation==\n2010-02-03 = 130 🦥\nDays (2010-02-02 - 2010-02-03): 2d\n');
+  await store(archive,'### Days\n*2010-02-02 = 20 😣* ==keep annotation==\n2010-02-03 = 130 🦥\nDays (2010-02-02 - 2010-02-03): 2d\n');
   await store(main,'### Days\n2012-02-02 = 20 😣\nDays (2012-02-02 - 2012-02-02): 1d\n');
   await store('2010-02-02.md','## plan for 2 feb 10\n### morning\n- [x] 09:00 (20) : chp\nCHP = 20\nSUM = 20\n');
   await store('2010-02-03.md','## plan for 3 feb 10\n### morning\n- [x] 09:00 (130) : chp\nCHP = 130\nSUM = 130\n');
@@ -44,17 +44,23 @@ try {
  checks.push('C opens archived-day context from its unique owning summary; sun clearing choice and parsed readable contexts; unchanged save is byte-exact with no operation');
  await open();await radio('ordinary').focus();await page.keyboard.press('ArrowDown');assert(await radio('excused').isChecked());
  await page.keyboard.press('Space');assert(await radio('excused').isChecked());await page.keyboard.press('Enter');await page.locator('.modal').waitFor({state:'detached'});
- const excused=await raw(archive);assert(excused.includes('2010-02-02 = 20 ✌ ==keep annotation=='));assert.equal(await raw(main),mainBefore);
+ const excused=await raw(archive);assert(excused.includes('*2010-02-02 = 20 ✌* ==keep annotation=='));assert.equal(await raw(main),mainBefore);
  assert(await page.locator('.planner').evaluate(el=>el.contains(document.activeElement)));
  await page.evaluate(()=>app.plugins.plugins['thejaz-planner'].controller.undo());assert.equal(await raw(archive),before);
  await page.evaluate(()=>app.plugins.plugins['thejaz-planner'].controller.redo());assert.equal(await raw(archive),excused);
  checks.push('Native radio arrow/Space/Enter interaction saves only the archive; focus returns; Undo/Redo restore exact summary bytes');
  await open();await radio('buffer').check();await page.keyboard.press('Escape');await page.locator('.modal').waitFor({state:'detached'});assert.equal(await raw(archive),excused);
+ await open();await radio('ordinary').check();await save();
+ assert.equal(await raw(archive),excused.replace('*2010-02-02 = 20 ✌*','==*2010-02-02 = 20 😣*=='));
+ await open();await radio('buffer').check();await save();
+ assert.equal(await raw(archive),excused.replace('20 ✌','20 ☁️'));
+ checks.push('Returning an italic low-day row to Buffer removes its row highlight and preserves the highlighted annotation');
  await page.evaluate(async()=>{await app.workspace.getLeavesOfType('thejaz-planner')[0].view.navigate('2010-02-03');});
- await open();await radio('excused').check();assert((await page.locator('.planner-context-result').innerText()).includes('130m'));
- assert((await page.locator('.planner-context-result').innerText()).includes('No special context will remain'));await save();
+ // 0.3.15: a context outside the day's minutes is not offered, and its row says why.
+ await open();assert(await radio('excused').isDisabled());assert((await page.locator('.modal .planner-context-choice.is-unavailable').innerText()).includes('Only for 0-29m; this day has 130m.'));
+ await page.keyboard.press('Escape');await page.locator('.modal').waitFor({state:'detached'});
  await open();assert(await radio('ordinary').isChecked());await radio('buffer').check();await save();assert((await raw(archive)).includes('2010-02-03 = 130 ☁️🦥'));
- checks.push('Cancel never writes; out-of-range excused preview explains its loss; planned context retains earned marker at 130m');
+ checks.push('Cancel never writes; out-of-range excused is unavailable and says why; planned context retains earned marker at 130m');
  await open();await radio('at-ease').check();
  await page.evaluate(async archive=>{const f=app.vault.getAbstractFileByPath(archive);await app.vault.modify(f,(await app.vault.read(f)).replace('130 ☁️🦥','131 ☁️🦥'));},archive);
  await page.getByRole('button',{name:'Save context',exact:true}).click();

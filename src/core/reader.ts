@@ -1,28 +1,25 @@
 import { activityGroup, DEFAULT_CODES, clockMinutes, dateFromPath, intervalBetween, linesOf, minutes } from './model';
 import type { Day, Entry, Totals } from './model';
 import { legacyActivity, legacyTotal } from './legacy';
-import { MALFORMED_TOTAL, RETIRED_PLAN_HEADING, RETIRED_TOTAL, TOTAL, headingDate, planHeading, retiredRowIssue } from './syntax';
+import { MALFORMED_TOTAL, RETIRED_PLAN_HEADING, RETIRED_TOTAL, TOTAL, dayBodyLines, headingDate, planHeading, retiredRowIssue } from './syntax';
 
 export function parseDay(text: string, path = '', codes: string[] = DEFAULT_CODES): Day {
   const lines = linesOf(text), known = new Set(codes.map(s => s.toUpperCase()));
   const day: Day = { text, path, date: dateFromPath(path), lines,
     eol: lines.find(l => l.eol)?.eol ?? '\n', entries: [], footers: [],
     recorded: {}, recordedSum: null, diagnostics: [], legacy: false, recordedOnly: false };
-  let section = 'morning', fence = false, previous: number | null = null;
+  let section = 'morning', previous: number | null = null;
   const genericTotals: number[] = [];
   const diagnostic = (line: number, code: string, message: string, blocks = false, action = 'Open the note at this line to fix it.') => {
     day.diagnostics.push({ line, code, message, blocks, action, severity: blocks ? 'error' : 'warning' });
   };
+  const body = dayBodyLines(lines);
   const recordedHeadings: number[] = [];
-  for (const line of lines) {
-    if (/^\s*(```|~~~)/.test(line.raw)) { fence = !fence; continue; }
-    if (!fence && /^##[ \t]+recorded totals(?:[ \t]+##)?[ \t]*$/i.test(line.raw)) recordedHeadings.push(line.index);
+  for (const line of body) {
+    if (/^##[ \t]+recorded totals(?:[ \t]+##)?[ \t]*$/i.test(line.raw)) recordedHeadings.push(line.index);
   }
-  fence = false;
   day.recordedOnly = recordedHeadings.length > 0;
-  for (const line of lines) {
-    if (/^\s*(```|~~~)/.test(line.raw)) { fence = !fence; continue; }
-    if (fence) continue;
+  for (const line of body) {
     const heading = /^###\s+(.+?)\s*$/.exec(line.raw);
     if (heading) section = heading[1]!;
     if (/^##\s+plan for\b/i.test(line.raw)) {

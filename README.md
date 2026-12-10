@@ -126,7 +126,7 @@ Keys work while the planner has focus and never while you type in a field.
   uploads. Planner does not transmit them; your sync or backup tools may include
   them according to your configuration.
 - No plugin-specific metadata is added to your notes. Settings, project groups,
-  and ignored warnings are kept in the plugin folder; record marks and totals are
+  project colors, and ignored warnings are kept in the plugin folder; record marks and totals are
   ordinary Markdown you can edit or remove.
 
 Desktop only. Windows is the tested platform.
@@ -146,5 +146,8 @@ history. Reload Obsidian and enable **THEJAZ Planner**.
 The [user guide](docs/user-guide.md) covers everything else: moving from the old
 `plain-planner` ID, plans, summaries, markers, project management, review, and
 recovery. Developer notes: [Maintaining Planner](docs/maintaining.md).
+
+Planner includes [js-yaml](https://github.com/nodeca/js-yaml) (MIT License), which
+reads note properties; its license notice is at the top of `main.js`.
 
 Created by [THEJAZ](https://github.com/thejaz/).

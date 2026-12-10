@@ -38,14 +38,22 @@ export function recordsSetOn(records: ReadonlyMap<string, DayRecord>, date: stri
 
 /** The annotation a summary row carries when its day beat every earlier day's total. */
 const NEW_RECORD = '==new record==';
-const RECORD_NOTE = / ?==new record==/g;
+/**
+ * The planner's mark is the last one on the row; a note may follow it. Only that one is
+ * removed, so the same words earlier in the user's own note stay (0.3.25).
+ */
+const RECORD_MARK = / ?==new record==(?![\s\S]*==new record==)/;
+/** Whether the row carries the new-record mark. */
+export function hasRecordMark(raw: string): boolean { return raw.includes(NEW_RECORD); }
 /** Adds or removes the new-record annotation at the end of a summary row; nothing else changes. */
 export function markRecord(raw: string, record: boolean): string {
-  const has = raw.includes(NEW_RECORD);
+  const has = hasRecordMark(raw);
   if (record === has) return raw;
-  if (!record) return raw.replace(RECORD_NOTE, '');
-  const content = raw.trimEnd();
-  return `${content} ${NEW_RECORD}${raw.slice(content.length)}`;
+  if (!record) return raw.replace(RECORD_MARK, '');
+  // A Markdown hard break (a final backslash) stays last.
+  const end = /\s*\\?\s*$/.exec(raw)!.index, content = raw.slice(0, end).trimEnd();
+  const tail = raw.slice(content.length);
+  return `${content} ${NEW_RECORD}${tail}`;
 }
 /**
  * For each date, the best total of the earlier dates (or null when none was positive):

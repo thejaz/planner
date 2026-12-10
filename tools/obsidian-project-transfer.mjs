@@ -11,7 +11,7 @@ try {
   const ok=(value,label)=>{if(!value)throw Error(label);checks.push(label);};
   c.settings.autoUpdate=false;c.settings.summaryPath='thejaz-summary-now.md';c.settings.projectGroups=[{name:'Work',projects:['XOLD']}];
   c.settings.projectCodes=[...new Set([...c.settings.projectCodes.filter(code=>code!=='XREN'),'XOLD','XNEW'])];
-  c.settings.projectEmojis={...c.settings.projectEmojis,XOLD:'🌱',XNEW:'🦉'};delete c.settings.projectEmojis.XREN;await c.saveSettings();
+  c.settings.projectEmojis={...c.settings.projectEmojis,XOLD:'🌱',XNEW:'🦉'};delete c.settings.projectEmojis.XREN;c.settings.projectColors={...c.settings.projectColors,XOLD:140};delete c.settings.projectColors.XREN;await c.saveSettings();
   const docs={
    '2001-02-01.md':'## plan for 1 feb 01\n- [x] 09:00 (n/a) : awake\n- [x] 10:00 (20-30/60) : xold & xnew (xold)\n- [x] 10:15 (15) : xold\n- [x] 10:25 (10) : xoldont\nXOLD = 35\nXNEW = 30\nSUM = 65\n',
    '2001-02-02.md':'## recorded totals\r\nXOLD = 10\r\nXNEW = 20\r\nSUM = 30\r\n',
@@ -32,6 +32,7 @@ try {
   await c.applyProjectTransfer(plan);
   ok((await read('2001-02-01.md')).includes(': xren & xnew (xold)')&&(await read('2001-02-01.md')).includes(': xoldont')&&(await read('transfer-unrelated.md'))===before['transfer-unrelated.md'],'Rename patches complete tokens and preserves descriptions, similar words and unrelated prose');
   ok(c.settings.projectEmojis.XREN==='🌱'&&c.settings.projectGroups[0].projects.includes('XREN')&&!c.projectCodes().includes('XOLD'),'Rename transfers registration, emoji and group membership');
+  ok(c.settings.projectColors.XREN===140&&c.projectHue('XREN')===140,'A chosen project color follows the rename (0.3.16)');
   ok(v.project==='XREN','A selected Review project filter follows the renamed project');
   ok((await read('THEJAZ/archive/transfer.md')).startsWith('```md\n')&&(await read('THEJAZ/archive/transfer.md')).includes('XREN = 0'),'Archived template references change without removing its fence');
   const renamed=await snapshot(),renamedSettings=settings();await c.index();ok(!c.projectCodes().includes('XOLD'),'Rebuild does not resurrect the old registration');

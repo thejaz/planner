@@ -61,8 +61,9 @@ export function combineEntries(day: Day, entries: Entry[], codes: string[] = DEF
   const patches = [...selected.slice(0, -1).map(entry => linePatch(day, entry.line, '', true)), linePatch(day, last.line, combined)];
   // The combined row must credit exactly what the separate rows did.
   const before = calculate(day), after = calculate(parseDay(applyPatches(day.text, patches), day.path, codes));
-  const same = before.sum === after.sum && JSON.stringify(Object.entries(before.projects).filter(([, v]) => v).sort())
-    === JSON.stringify(Object.entries(after.projects).filter(([, v]) => v).sort());
+  const credits = (values: Record<string, number>) => JSON.stringify(Object.entries(values).filter(([, v]) => v).sort());
+  const same = before.sum === after.sum && credits(before.projects) === credits(after.projects)
+    && before.plannedSum === after.plannedSum && credits(before.planned) === credits(after.planned);
   if (!same) throw new Error('Combining these rows would change the credited totals, so nothing was combined. Edit the rows first.');
   return { change: { ...changeOf(day, patches, `Combine ${selected.length} activities`), strictSource: true }, row: combined.trim(), replaced: selected.map(entry => entry.raw.trim()) };
 }

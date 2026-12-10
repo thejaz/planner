@@ -1,4 +1,4 @@
-import { clockText, intervalBetween } from './model';
+import { clockText, endTimeText, intervalBetween } from './model';
 import type { Day, Entry, Change } from './model';
 import { applyPatches, changeOf, linePatch } from './changes';
 import { parseDay } from './reader';
@@ -45,12 +45,12 @@ function correctOnce(day: Day, selected: Set<Entry>, mode: CorrectionMode): Omit
     if (mode === 'times') {
       if (entry.elapsed >= 1440) throw new Error(`Line ${entry.line + 1}: a duration of 24 hours or more needs a source edit.`);
       const end = start + entry.elapsed;
-      time = clockText(end); endpoints.set(entry, end % 1440);
+      time = endTimeText(end); endpoints.set(entry, end % 1440);
     } else {
       const elapsed = intervalBetween(start, entry.clock) ?? (entry.interval !== null ? entry.interval : null);
       if (elapsed === null) throw new Error(`Line ${entry.line + 1}: end times run backward or are unknown. Rebuild end times first, or edit the source.`);
       const credit = entry.duration.split('/')[0]!;
-      if (mode === 'durations' && /^\d+$/.test(credit)) {
+      if (mode === 'durations' && /^\d+$/.test(entry.duration.trim())) {
         if (entry.elapsed !== elapsed) duration = String(elapsed);
       } else if (entry.elapsed !== elapsed) duration = Number(credit) === elapsed ? credit : `${credit}/${elapsed}`;
     }

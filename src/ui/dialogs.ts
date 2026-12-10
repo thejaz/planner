@@ -527,12 +527,16 @@ export class ContextDialog extends PlannerModal {
     let value = current;
     if (current === 'multiple') this.contentEl.createEl('p', { cls: 'planner-input-hint', text: 'Multiple contexts are saved. This picker replaces them with one selection; Cancel keeps them.' });
     const group = this.contentEl.createDiv({ cls: 'planner-context-choices', attr: { role: 'radiogroup', 'aria-label': 'Day context' } });
-    const options = [{ id: 'ordinary', title: '🌞 ordinary day', detail: 'Use productivity and weekend rules without a special context.' },
+    const options: { id: string; title: string; detail: string; unavailable?: string }[] = [{ id: 'ordinary', title: '🌞 ordinary day', detail: 'Use productivity and weekend rules without a special context.' },
       ...contextOptions(criteria).map(option => {
         const name = option.label.toLowerCase() === option.context!.toLowerCase() ? option.label : `${option.context} - ${option.label}`;
         const targets = [...new Set(criteria.combinations.filter(r => r.kind === 'replaces' && r.markers.includes(option.key)).flatMap(r => r.targets))];
         const detail = !criteria.combinations.length ? 'No combination restrictions defined.' : targets.length ? `Replaces ${targets.join(', ')} when applicable.` : 'No replacement rule for this marker.';
-        return { id: option.context!, title: uiText(`${option.symbol} ${name}`), detail: `${markerRange(option)} | ${detail}` };
+        // A context whose minute range leaves out this day would save nothing, so it says why
+        // instead of being offered (0.3.15). Errors surface when a choice is made, as before.
+        let unavailable = '';
+        try { if (contextResult(summary, date, option.context!, criteria).expires) unavailable = `Only for ${markerRange(option)}; this day has ${minutes}m.`; } catch { /* shown on selection */ }
+        return { id: option.context!, title: uiText(`${option.symbol} ${name}`), detail: `${markerRange(option)} | ${detail}`, unavailable };
       })];
     const inputs: HTMLInputElement[] = [];
     const name = `planner-context-${Date.now()}`;
@@ -542,6 +546,11 @@ export class ContextDialog extends PlannerModal {
       input.checked = option.id === value; inputs.push(input);
       const copy = row.createSpan(); copy.createEl('strong', { text: option.title });
       copy.createSpan({ cls: 'planner-context-detail', text: option.detail });
+      if (option.unavailable) {
+        copy.createSpan({ cls: 'planner-context-detail planner-context-unavailable', text: option.unavailable });
+        // A context already saved stays selectable, so the dialog never shows a choice it cannot hold.
+        if (option.id !== value) { input.disabled = true; row.addClass('is-unavailable'); }
+      }
       input.onchange = () => { value = option.id; update(); };
     }
     const policy = this.contentEl.createEl('details', { cls: 'planner-context-policy' });

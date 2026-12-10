@@ -19,6 +19,8 @@ interface WriteRecord {
   path: string; state: 'prepared' | 'saved';
   before?: string | null; after?: string | null;
   edits?: Edit[];
+  /** The days a summary write was calculated for, so Finish can recalculate them (0.3.31). */
+  dates?: string[];
   /** Fingerprints of the prior and resulting texts, kept when neither text is stored. */
   sides?: [string, string];
 }
@@ -66,6 +68,10 @@ function invert(write: WriteRecord): WriteRecord {
 }
 /** The stored form of a write: full text only where it is small or needed later. */
 function storedWrite(write: WriteRecord): WriteRecord {
+  const stored = storedTexts(write);
+  return write.dates?.length ? { ...stored, dates: write.dates } : stored;
+}
+function storedTexts(write: WriteRecord): WriteRecord {
   const { path, state, before, after } = write;
   if (before === undefined || after === undefined) return write;
   // Settings, created/removed notes and unchanged checkpoints keep their exact text as evidence.
@@ -79,8 +85,11 @@ function storedOperation(operation: Operation): Operation { return { ...operatio
 const validText = (value: unknown) => value === undefined || value === null || typeof value === 'string';
 function validWrite(write: WriteRecord): boolean {
   if (!write || typeof write.path !== 'string' || !validText(write.before) || !validText(write.after)) return false;
+  // Without a saved or prepared state, a write could be taken as done without being written (0.3.22).
+  if (write.state !== 'prepared' && write.state !== 'saved') return false;
   if (write.edits !== undefined && !(Array.isArray(write.edits) && write.edits.every(e => Array.isArray(e) && e.length === 3 &&
     Number.isSafeInteger(e[0]) && e[0] >= 0 && typeof e[1] === 'string' && typeof e[2] === 'string'))) return false;
+  if (write.dates !== undefined && !(Array.isArray(write.dates) && write.dates.every(date => typeof date === 'string'))) return false;
   if (write.sides !== undefined && !(Array.isArray(write.sides) && write.sides.length === 2 && write.sides.every(side => typeof side === 'string'))) return false;
   if (write.before !== undefined && write.after !== undefined) return true;
   if (!write.edits || (write.before === undefined && write.after === undefined && !write.sides)) return false;
@@ -138,15 +147,25 @@ export function isSummaryCheckpoint(operation: Operation): boolean {
 export interface JournalData { version: 1; operations: Operation[] }
 export class Journal {
   data: JournalData = { version: 1, operations: [] };
+  /**
+   * Stored operations the last load could not use (0.3.21): records written by an unknown
+   * version count as Infinity. The caller says so and keeps the files instead of letting the
+   * next save replace them unnoticed.
+   */
+  discarded = 0;
   private chain: Promise<unknown> = Promise.resolve();
+  /** Told when a change was made but recording it failed; the operation is left for Finish. */
+  onUnacknowledged: (operation: Operation, error: unknown) => void = () => undefined;
   constructor(private files: FilePort, private persist: (value: JournalData) => Promise<void>, private now = () => Date.now()) {}
   async load(value: unknown): Promise<void> {
     const candidate = value as Partial<JournalData> | null;
+    this.discarded = 0;
     if (candidate?.version === 1 && Array.isArray(candidate.operations)) {
       this.data = { version: 1, operations: candidate.operations.filter(o =>
         typeof o?.id === 'string' && Number.isFinite(o.time) && Array.isArray(o.writes) &&
         o.writes.every(validWrite)) };
-    }
+      this.discarded = candidate.operations.length - this.data.operations.length;
+    } else if (candidate !== null && candidate !== undefined) this.discarded = Infinity;
     for (const operation of this.data.operations) compactGuards(operation);
     // Only classify interrupted operations; loading never writes source notes.
     for (const operation of this.data.operations) {
@@ -172,6 +191,8 @@ export class Journal {
   }
   async save(): Promise<void> { this.prune(); await this.persist({ version: 1, operations: this.data.operations.map(storedOperation) }); }
   /** Both texts of a write, completing a compact record from the current note when it matches one side. */
+  /** The texts a write records, for recalculating it after it is dropped. */
+  async recordedTexts(write: WriteRecord): Promise<{ before: string | null; after: string | null } | null> { return this.textsOf(write); }
   private async textsOf(write: WriteRecord, current?: string | null): Promise<{ before: string | null; after: string | null } | null> {
     const known = writeTexts(write);
     if (known) return known;
@@ -208,7 +229,7 @@ export class Journal {
         const patches = rebase(change, before), after = applyPatches(before, patches);
         // A manual edit may leave the footer unchanged while still requiring a
         // summary update. Keep a checked source snapshot so retry survives restart.
-        if (before !== after) writes.push({ path: change.path, before, after, edits: editsOf(patches), state: 'prepared' });
+        if (before !== after) writes.push({ path: change.path, before, after, edits: editsOf(patches), state: 'prepared', ...(change.dates?.length ? { dates: change.dates } : {}) });
         else if (summaryPending) writes.push({ path: change.path, before, after, state: 'prepared' });
       }
       if (!writes.length) return null;
@@ -269,7 +290,20 @@ export class Journal {
       this.finishLinks(operation);
       await this.save();
       return operation;
-    } catch (error) { return this.interrupt(operation, error); }
+    } catch (error) {
+      // Every note write landed and only recording that failed: the change is made, so it must
+      // not look failed (a repeated Undo would undo a second change). It stays stopped, so
+      // Finish can confirm it, and the caller carries on with the operation (0.3.25).
+      if (writes.every(write => write.state === 'saved')) {
+        operation.state = 'done'; this.finishLinks(operation);
+        try { await this.save(); return operation; } catch { /* Still failing: leave it for Finish. */ }
+        operation.state = 'interrupted';
+        try { await this.save(); } catch { /* The stored intent already says pending; load reclassifies it. */ }
+        this.onUnacknowledged(operation, error);
+        return operation;
+      }
+      return this.interrupt(operation, error);
+    }
   }
   private async write(write: WriteRecord): Promise<void> {
     const texts = await this.textsOf(write);
@@ -296,7 +330,14 @@ export class Journal {
       for (const write of operation.writes) byPath.set(write.path, [...(byPath.get(write.path) ?? []), write]);
       // Unfinished writes that later work already brought to their intended text need no replay.
       const unfinished = operation.writes.filter(w => w.state === 'prepared');
-      let present = unfinished.length > 0;
+      // Every write was saved and only the final mark is missing, as when Obsidian closes at that
+      // moment: there is nothing to replay, so later edits to these notes cannot block it (0.3.21).
+      if (!unfinished.length) {
+        operation.state = 'done'; this.finishLinks(operation);
+        operation.resolution = { time: this.now(), reason: 'Every write had already been saved; only the final mark was missing.' };
+        await this.save(); return;
+      }
+      let present = true;
       for (const write of unfinished) if (present && !await this.applied(write)) present = false;
       if (present) {
         for (const write of unfinished) write.state = 'saved';
@@ -324,6 +365,28 @@ export class Journal {
       } catch (error) { await this.interrupt(operation, error); }
     });
   }
+  /**
+   * Finishes a stopped change whose only unfinished writes are derived data (0.3.17): a summary
+   * or project settings, which are recalculated from the notes. Replaying them would need every
+   * note they were checked against unchanged since, which rarely holds for long, so they are
+   * dropped instead. A dropped summary write still needs a fresh update.
+   * Returns false, changing nothing, when any unfinished write is a note edit.
+   */
+  async dropDerived(operation: Operation, derived: (path: string) => boolean): Promise<boolean> {
+    return this.exclusive(async () => {
+      if (!this.data.operations.includes(operation) || (operation.state !== 'interrupted' && operation.state !== 'pending')) return false;
+      const unfinished = operation.writes.filter(w => w.state === 'prepared');
+      if (!unfinished.length || !unfinished.every(w => derived(w.path))) return false;
+      operation.writes = operation.writes.filter(w => w.state === 'saved');
+      delete operation.guards;
+      operation.state = 'done';
+      // Dropping only project settings on a manual edit does not request a summary update.
+      if (unfinished.some(write => !write.path.startsWith('@'))) operation.summaryPending = true;
+      this.finishLinks(operation);
+      operation.resolution = { time: this.now(), reason: `${unfinished.length} unfinished summary or project-setting write${unfinished.length === 1 ? '' : 's'} dropped and recalculated from the current notes instead of replayed.` };
+      await this.save(); return true;
+    });
+  }
   async append(operation: Operation, change: Change, guards: { path: string; text: string }[] = []): Promise<void> {
     return this.exclusive(async () => {
       const before = await this.files.read(change.path);
@@ -339,7 +402,7 @@ export class Journal {
         if (guard.path.startsWith('@')) checkpoints.push({ path: guard.path, before: guard.text, after: guard.text, state: 'prepared' });
         else fingerprints[guard.path] = fingerprint(guard.text);
       }
-      const write: WriteRecord = { path: change.path, before, after, edits: editsOf(patches), state: 'prepared' };
+      const write: WriteRecord = { path: change.path, before, after, edits: editsOf(patches), state: 'prepared', ...(change.dates?.length ? { dates: change.dates } : {}) };
       const guarded = { ...operation.guards, ...fingerprints };
       // The write records this note's prior text itself.
       delete guarded[change.path];
@@ -360,13 +423,26 @@ export class Journal {
         await this.files.replace(write.path, before, after);
         write.state = 'saved'; operation.state = 'done';
         await this.save();
-      } catch (error) { await this.interrupt(operation, error); }
+      } catch (error) {
+        // Written, but not recorded: as in commit, the change counts as made (0.3.29).
+        if (operation.writes.every(w => w.state === 'saved')) {
+          operation.state = 'done';
+          try { await this.save(); return; } catch { /* Still failing: leave it for Finish. */ }
+          operation.state = 'interrupted';
+          try { await this.save(); } catch { /* The stored intent already says pending. */ }
+          this.onUnacknowledged(operation, error);
+          return;
+        }
+        await this.interrupt(operation, error);
+      }
     });
   }
   async finishSummary(operation: Operation): Promise<void> {
+    const previous = { pending: operation.summaryPending, state: operation.state };
     operation.summaryPending = false;
     if (operation.writes.every(w => w.state === 'saved')) operation.state = 'done';
-    await this.save();
+    // What memory says must match what was stored (0.3.30).
+    try { await this.save(); } catch (error) { operation.summaryPending = previous.pending; operation.state = previous.state; throw error; }
   }
   async resolveCheckpoint(operation: Operation, guards: { path: string; text: string }[], checkScope: () => void): Promise<void> {
     return this.exclusive(async () => {

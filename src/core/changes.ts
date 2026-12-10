@@ -1,10 +1,10 @@
-import { activityGroup, activityNames, canonicalJoiners, DEFAULT_CODES, clockMinutes, clockText, intervalBetween, linesOf, orderedCodes, validDate } from './model';
+import { activityGroup, activityNames, canonicalJoiners, DEFAULT_CODES, clockMinutes, clockText, endTimeText, intervalBetween, linesOf, orderedCodes, validDate } from './model';
 import type { Change, Day, Entry, Patch } from './model';
 import { calculate, disputed, parseDay } from './reader';
 import { DEFAULT_ACTIVITY, ENTRY_DEFAULTS, validateEntryDefaults } from './entry-defaults';
 import type { EntryDefaults } from './entry-defaults';
 import { CREDIT_AMOUNT, UNIT_AMOUNT, equalSplit, hasPercent, resolvePercent, unitMinutes } from './entry-math';
-import { ANCHOR, RETIRED_TOTAL, TOTAL, headingDate, nameSeparatorIssue, planHeading, totalLine } from './syntax';
+import { ANCHOR, RETIRED_TOTAL, TOTAL, dayBodyLines, headingDate, nameSeparatorIssue, planHeading, totalLine } from './syntax';
 
 export class Conflict extends Error {}
 /** A note already holds the day's file name but is not a plan; the planner may only add its plan with consent. */
@@ -14,6 +14,8 @@ export class NameTaken extends Error {
 export function patch(text: string, start: number, end: number, after: string): Patch {
   return { start, end, before: text.slice(start, end), after };
 }
+/** The leading whitespace of a row, kept when the row is rewritten. */
+function indentOf(entry: Entry): string { return /^\s*/.exec(entry.raw)![0]; }
 export function linePatch(day: Day, line: number, after: string, includeEol = false): Patch {
   const source = day.lines[line];
   if (!source) throw new Conflict('That source line no longer exists.');
@@ -116,7 +118,9 @@ function entryText(checked: boolean, time: string, duration: string, label: stri
   if (names) throw new Error(names);
   if (/\d\s*[+|]\s*\d/.test(duration)) throw new Error('Use - between amounts, such as 20-10.');
   if (!/^(?:\?|n\/a|\d+(?:\s*-\s*\d+)*(?:\s*\/\s*\d+)?)$/.test(duration.trim())) throw new Error('Use minutes, ?, n/a, or credits/elapsed, such as 20-10/30.');
-  return `- [${checked ? 'x' : ' '}] ${unknown ? '?' : clockText(clockMinutes(time)!)} (${duration}) : ${label}`;
+  // 24:00 is written as typed: 00:00 would read as a step backward after a daytime row (0.3.21).
+  const clock = unknown ? null : clockMinutes(time)!;
+  return `- [${checked ? 'x' : ' '}] ${unknown ? '?' : endTimeText(clock!)} (${duration}) : ${label}`;
 }
 /** A row whose end time is written as ?, such as `- [ ] ? (30) : prj`. */
 const UNKNOWN_TIME_ROW = /^\s*-\s+\[[ xX]\]\s*\?\s*\(/;
@@ -178,7 +182,7 @@ export function editEntry(day: Day, entry: Entry, time: string, duration: string
   const text = entryText(entry.checked, time, resolved, label);
   if (automatic && (parseDay(text, '', codes).entries[0]?.unknownCredit || singleAmountGroup(label, resolved, codes)))
     throw new Error('Keep a credit for each project, such as 95-95/0. Elapsed time cannot determine the project split.');
-  const change = changeOf(day, [linePatch(day, entry.line, text)], 'Edit activity');
+  const change = changeOf(day, [linePatch(day, entry.line, indentOf(entry) + text)], 'Edit activity');
   return automatic ? guardElapsedAnchor(day, change, previous) : change;
 }
 /** An `&` group naming a project with one amount: it would credit only the first component. */
@@ -333,7 +337,7 @@ export function compactEdit(day: Day, entry: Entry, input: string, nowTime: stri
   const raw = parsed.rows[0]!.replace(/^(-\s+\[)[ xX](\])/, `$1${entry.checked ? 'x' : ' '}$2`);
   const updated = parseDay(raw, '', codes).entries[0];
   if (!updated) throw new Error('Enter a valid activity.');
-  let change = changeOf(day, [linePatch(day, entry.line, raw)], 'Edit activity');
+  let change = changeOf(day, [linePatch(day, entry.line, indentOf(entry) + raw)], 'Edit activity');
   if (parsed.calculated) change = guardElapsedAnchor(day, change, previous);
   return { change, entry: updated };
 }
@@ -495,6 +499,12 @@ export function quickEntry(input: string, mode: 'log' | 'plan', previous: Entry 
   }
   return { rows, diagnostics, warnings, calculated, splits };
 }
+export function sectionInsertion(day: Day, section: string): { offset: number; afterHeading: boolean } {
+  const body = dayBodyLines(day.lines);
+  const heading = body.find(l => l.raw.toLowerCase() === `### ${section.toLowerCase()}`);
+  if (heading) return { offset: heading.fullEnd, afterHeading: true };
+  return { offset: body.find(line => /^---\s*$/.test(line.raw))?.start ?? day.lines[day.footers[0]?.line ?? -1]?.start ?? day.text.length, afterHeading: false };
+}
 export function insertRows(day: Day, rows: string[], selected: Entry | undefined, section = 'morning'): Change {
   if (!rows.length) throw new Error('Enter an activity first.');
   if (selected) {
@@ -502,14 +512,13 @@ export function insertRows(day: Day, rows: string[], selected: Entry | undefined
     const at = line.fullEnd;
     return changeOf(day, [patch(day.text, at, at, (line.eol ? '' : day.eol) + rows.join(day.eol) + day.eol)], 'Insert activities');
   }
-  const heading = day.lines.find(l => l.raw.toLowerCase() === `### ${section.toLowerCase()}`);
-  const at = heading?.fullEnd ?? day.lines.find(l => /^---\s*$/.test(l.raw))?.start ?? day.text.length;
-  const glued = !heading && at === day.text.length && day.text.length > 0 && !/\n$/.test(day.text);
-  return changeOf(day, [patch(day.text, at, at, (heading || glued ? day.eol : '') + rows.join(day.eol) + day.eol)], 'Insert activities');
+  const { offset, afterHeading } = sectionInsertion(day, section);
+  const glued = offset === day.text.length && day.text.length > 0 && !/\n$/.test(day.text);
+  return changeOf(day, [patch(day.text, offset, offset, (afterHeading || glued ? day.eol : '') + rows.join(day.eol) + day.eol)], 'Insert activities');
 }
 export function toggleEntry(day: Day, entry: Entry): Change {
   if (entry.label === '...') return changeOf(day, [], 'Toggle completion');
-  return changeOf(day, [linePatch(day, entry.line, entry.raw.replace(/^(-\s+\[)[ xX](\])/, `$1${entry.checked ? ' ' : 'x'}$2`))], 'Toggle completion');
+  return changeOf(day, [linePatch(day, entry.line, entry.raw.replace(/^(\s*-\s+\[)[ xX](\])/, `$1${entry.checked ? ' ' : 'x'}$2`))], 'Toggle completion');
 }
 export function deleteEntries(day: Day, entries: Entry[]): Change {
   if (day.legacy) throw new Conflict('Historical formatting is read-only in the planner. Open the source to edit it.');
@@ -573,11 +582,11 @@ export function shiftEntries(day: Day, entries: Entry[], delta: number, duration
     // The plan after a shifted one keeps its end time but gains or loses elapsed time.
     const follows = durations !== 'keep' && !!previous && moved.has(previous) && !entry.checked && !entry.legacy;
     if (!moved.has(entry) && !follows) return;
-    let raw = moved.has(entry) ? entry.raw.replace(entry.time!, clockText(moved.get(entry)!)) : entry.raw;
+    let raw = moved.has(entry) ? entry.raw.replace(entry.time!, endTimeText(moved.get(entry)!)) : entry.raw;
     const start = previous ? clockOf(previous) : null, end = clockOf(entry);
     if (durations !== 'keep' && start !== null && end !== null && /^\d/.test(entry.duration)) {
       const elapsed = intervalBetween(start, end);
-      if (elapsed !== null) raw = raw.replace(`(${entry.duration})`, `(${shiftedDuration(entry.duration, elapsed, durations)})`);
+      if (elapsed !== null) raw = raw.replace(/\((\s*)[^()]*?(\s*)\)/, (_, lead: string, trail: string) => `(${lead}${shiftedDuration(entry.duration, elapsed, durations)}${trail})`);
     }
     if (raw !== entry.raw) changes.push(linePatch(day, entry.line, raw));
   });
@@ -604,9 +613,12 @@ export function makeDay(date: string, routine = ''): string {
   let text = routine;
   const fenced = /^\s*```[^\r\n]*\r?\n([\s\S]*?)\r?\n```\s*$/.exec(text);
   if (fenced) text = fenced[1]!;
-  if ((text.match(/^##\s+plan for\b/gim) ?? []).length > 1) throw new Error('Choose a routine containing one daily plan.');
   const lines = linesOf(text), eol = lines.find(l => l.eol)?.eol ?? '\n';
+  const body = dayBodyLines(lines), structural = new Set(body);
+  const headings = body.filter(l => /^##\s+plan for\b/i.test(l.raw));
+  if (headings.length > 1) throw new Error('Choose a routine containing one daily plan.');
   text = lines.map(l => {
+    if (!structural.has(l)) return l.raw + l.eol;
     if (/^##\s+plan for\b/i.test(l.raw)) return title + l.eol;
     // Template totals start at zero in the current form, whichever form the template used.
     const clean = l.raw.replace(/\*\*/g, '').trim();
@@ -614,6 +626,12 @@ export function makeDay(date: string, routine = ''): string {
     if (total) return totalLine(TOTAL.test(clean) ? total[1]! : total[2]!.toUpperCase(), 0) + l.eol;
     return l.raw.replace(/^(-\s+\[)[xX](\])/, '$1 $2') + l.eol;
   }).join('');
-  if (!/^##\s+plan for\b/im.test(text)) text = title + eol + eol + text;
+  if (!headings.length) {
+    const at = body[0]?.start ?? text.length;
+    const prefix = text.slice(0, at);
+    // One blank line after the title, whether or not the routine already starts with one (0.3.25).
+    const rest = text.slice(at);
+    text = prefix + (prefix && !prefix.endsWith(eol) ? eol : '') + title + eol + (rest.startsWith(eol) ? '' : eol) + rest;
+  }
   return text.endsWith(eol) ? text : text + eol;
 }

@@ -3,7 +3,7 @@ import type { ViewStateResult } from 'obsidian';
 import { activityGroup, dateAdd, dateFromPath, displayMinutes, orderedCodes } from '../core/model';
 import type { Day, Diagnostic, Entry } from '../core/model';
 import type { EditPart } from '../core/changes';
-import { EntryInputError, applyPatches, unknownEndTime, measureFrom, fillTarget, canMoveEntry, fixHeading, changeOf, refreshedEntryIndex, deleteEntries, compactActivity, compactDuration, compactEdit, editParts, footerPatches, guardElapsedAnchor, insertRows, moveEntry, quickEntry, shiftEntries, toggleEntry } from '../core/changes';
+import { EntryInputError, applyPatches, unknownEndTime, measureFrom, fillTarget, canMoveEntry, fixHeading, changeOf, refreshedEntryIndex, deleteEntries, compactActivity, compactDuration, compactEdit, editParts, footerPatches, guardElapsedAnchor, insertRows, sectionInsertion, moveEntry, quickEntry, shiftEntries, toggleEntry } from '../core/changes';
 import { calculate, disputed, effectiveTotals, parseDay } from '../core/reader';
 import { rangeFor, review, reviewDescription, summaryPatches, summaryTotals } from '../core/history';
 import type { Review, ReviewRow } from '../core/history';
@@ -33,7 +33,7 @@ import { message, uiText } from './text';
 import { openChoiceMenu } from './choice-menu';
 import type { ChoiceOption } from './choice-menu';
 import { isChange, isSummaryCheckpoint } from '../storage/journal';
-import { planDate } from '../core/syntax';
+import { dayBodyLines, planDate } from '../core/syntax';
 import { showRebuild, showRetry } from './settings-feedback';
 
 export const VIEW_TYPE = 'thejaz-planner';
@@ -278,10 +278,7 @@ export class PlannerView extends ItemView {
     label.setText(text); element.setAttribute('aria-labelledby', id); element.removeAttribute('aria-label');
   }
   private colorProject(element: HTMLElement, code: string): void {
-    const palette = [260, 210, 160, 325, 30, 185, 285, 140, 15];
-    const known = this.controller.settings.projectCodes.indexOf(code.toUpperCase());
-    const index = known < 0 ? [...code].reduce((sum, c) => sum + c.charCodeAt(0), 0) : known;
-    element.style.setProperty('--planner-project-hue', String(palette[index % palette.length]));
+    element.style.setProperty('--planner-project-hue', String(this.controller.projectHue(code)));
   }
   private share(parent: HTMLElement, value: number, total: number | null, basis: string): void {
     const text = formatShare(value, total);
@@ -437,9 +434,7 @@ export class PlannerView extends ItemView {
         item.createEl('p', { text: day.recordedOnly ? `${name}: some recorded totals in this note need fixing.`
           : `${name}: the note's total says ${day.recordedSum ?? '?'}m, but completed activities add up to ${calculated.sum}m${calculated.complete ? '' : ' (some activities are incomplete)'}.` });
         const actions = item.createDiv({ cls: 'planner-actions' });
-        const canReconcile = !day.recordedOnly && !day.legacy && !day.diagnostics.some(d => d.blocks) && disputed(day) &&
-          [...this.controller.days.values()].filter(d => d.date === day.date).length === 1;
-        action(actions, `Compare totals | ${day.date}`, () => this.reconcile(day), canReconcile,
+        action(actions, `Compare totals | ${day.date}`, () => this.reconcile(day), this.controller.canCompareTotals(day),
           'Compare the totals at the bottom of this note with its completed activities before replacing them.');
         action(actions, `Open note | ${day.date}`, () => this.controller.openSource(day.path), true, 'Open this daily note to check or fix its entries.');
       }
@@ -480,10 +475,13 @@ export class PlannerView extends ItemView {
     this.scrollPositions[this.mode] = this.contentEl.scrollTop;
     this.mode = mode; this.draw();
     this.contentEl.scrollTop = this.scrollPositions[mode];
+    this.app.workspace.requestSaveLayout();
   }
   async navigate(date: string): Promise<void> {
     if (this.activityEditor) { await this.leaveActivityEditor(() => this.navigate(date)); return; }
     this.date = date; this.selectionDate = ''; this.selected = -1; this.clearRowSelection(); this.page = 0; await this.refresh();
+    // Obsidian keeps the shown day only when the layout is saved; ask, so a restart opens where you left off (0.3.18).
+    this.app.workspace.requestSaveLayout();
   }
   private drawDay(parent: HTMLElement): void {
     if (!this.day) {
@@ -494,7 +492,8 @@ export class PlannerView extends ItemView {
       return;
     }
     const day = this.day, groups = new Map<string, Entry[]>();
-    const title = day.lines.find(line => /^##\s+/.test(line.raw))?.raw.replace(/^##\s+/, '');
+    const bodyLines = dayBodyLines(day.lines);
+    const title = bodyLines.find(line => /^##\s+/.test(line.raw))?.raw.replace(/^##\s+/, '');
     parent.createEl('h2', { text: title ?? `plan for ${planDate(this.date)}`, cls: 'planner-day-title' });
     if (day.recordedOnly) {
       const totals = effectiveTotals(day);
@@ -510,7 +509,7 @@ export class PlannerView extends ItemView {
       return;
     }
     this.drawQuickEntry(parent);
-    for (const line of day.lines) {
+    for (const line of bodyLines) {
       const match = /^###\s+(.+?)\s*$/.exec(line.raw);
       if (match) groups.set(match[1]!, []);
     }
@@ -572,7 +571,7 @@ export class PlannerView extends ItemView {
       const diagnostics = parent.createEl('details', { cls: 'planner-diagnostics' });
       diagnostics.createEl('summary', { text: `${shown.length} note check${shown.length === 1 ? '' : 's'}${disputed(day) ? ' | your numbers are kept' : ''}` });
       this.drawChecks(diagnostics, day, shown, true);
-      if (disputed(day) && !day.legacy) this.button(diagnostics, 'Compare totals', () => this.reconcile(), 'mod-cta');
+      if (this.controller.canCompareTotals(day)) this.button(diagnostics, 'Compare totals', () => this.reconcile(), 'mod-cta');
     }
   }
   private drawQuickEntry(parent: HTMLElement): void {
@@ -642,21 +641,21 @@ export class PlannerView extends ItemView {
     form.onsubmit = e => { e.preventDefault(); void this.submit().catch(error => this.controller.report(error)); };
     this.updatePreview();
   }
+  private insertionIndex(day: Day): number {
+    if (this.selected >= 0) return this.selected + 1;
+    const { offset } = sectionInsertion(day, this.section);
+    return day.entries.findLastIndex(entry => day.lines[entry.line]!.start < offset) + 1;
+  }
   /** The row a new activity measures from, looking past `...` placeholders. */
   private measure(): { previous: Entry | undefined; bridged: boolean } {
     if (!this.day) return { previous: undefined, bridged: false };
-    if (this.selected >= 0) return measureFrom(this.day.entries, this.selected);
-    const sectionStart = this.day.lines.findIndex(l => l.raw.toLowerCase() === `### ${this.section}`);
-    return measureFrom(this.day.entries, this.day.entries.findLastIndex(e => e.line < sectionStart));
+    return measureFrom(this.day.entries, this.insertionIndex(this.day) - 1);
   }
   private previous(): Entry | undefined { return this.measure().previous; }
   /** The activity right after the insertion point, past any placeholders, which `fill` runs up to. */
   private following(): Entry | undefined {
     if (!this.day) return undefined;
-    if (this.selected >= 0) return fillTarget(this.day.entries, this.selected + 1);
-    const sectionStart = this.day.lines.findIndex(l => l.raw.toLowerCase() === `### ${this.section}`);
-    const first = this.day.entries.findIndex(e => e.line > sectionStart);
-    return first < 0 ? undefined : fillTarget(this.day.entries, first);
+    return fillTarget(this.day.entries, this.insertionIndex(this.day));
   }
   private entryOptions() {
     return { ...this.controller.settings, allowBaseline: !!this.day && !this.day.recordedOnly && this.day.entries.length === 0, following: this.following(), bridged: this.measure().bridged };
@@ -717,9 +716,7 @@ export class PlannerView extends ItemView {
       if (parsed.diagnostics.length) throw new Error(parsed.diagnostics.join(' '));
       let change = insertRows(this.day, parsed.rows, this.day.entries[this.selected], this.section);
       if (parsed.calculated) change = guardElapsedAnchor(this.day, change, this.previous());
-      const headingLine = this.day.lines.findIndex(l => l.raw.toLowerCase() === `### ${this.section}`);
-      const insertionIndex = this.selected >= 0 ? this.selected + 1
-        : this.day.entries.filter(e => e.line < headingLine).length;
+      const insertionIndex = this.insertionIndex(this.day);
       await this.controller.apply(change);
       this.draft = ''; this.draftSelection = undefined; this.captureOpen = false; this.selected = insertionIndex + parsed.rows.length - 1;
       this.clearRowSelection();
@@ -1495,7 +1492,24 @@ export class PlannerView extends ItemView {
     } catch (error) { this.controller.report(error); }
     finally { this.contextOpening = false; }
   }
+  /** Whether this pane has taken the last chosen Report range from settings yet. */
+  private rangeRestored = false;
+  /** Remembers the Report range for the next time the planner opens (0.3.19). */
+  private rememberRange(): void {
+    const range = this.preset === 'custom' ? { preset: 'custom', start: this.rangeStart, end: this.rangeEnd } : { preset: this.preset };
+    if (JSON.stringify(range) === JSON.stringify(this.controller.settings.reportRange)) return;
+    void this.controller.setReviewPreferences({ reportRange: range }).catch(error => this.controller.report(error));
+  }
   private drawReview(parent: HTMLElement): void {
+    // The last chosen range, once settings have loaded, unless this pane already shows another.
+    if (!this.rangeRestored && this.controller.initialized) {
+      const saved = this.controller.settings.reportRange;
+      if (this.preset === 'period') {
+        this.preset = saved.preset;
+        if (saved.preset === 'custom') { this.rangeStart = saved.start!; this.rangeEnd = saved.end!; }
+      }
+      this.rangeRestored = true;
+    }
     const filters = parent.createDiv({ cls: 'planner-review-filters' });
     const controls = filters.createDiv({ cls: 'planner-review-controls' });
     const summary = this.controller.summaries.get(this.controller.settings.summaryPath);
@@ -1505,7 +1519,7 @@ export class PlannerView extends ItemView {
     for (const [value, label] of presets) preset.createEl('option', { value, text: label });
     if (this.preset === 'custom') preset.createEl('option', { value: 'custom', text: 'Custom range' });
     preset.value = this.preset;
-    preset.onchange = () => { this.preset = preset.value; this.page = 0; this.draw(); };
+    preset.onchange = () => { this.preset = preset.value; this.page = 0; this.draw(); this.rememberRange(); };
     let range: { start: string; end: string };
     try { range = this.preset === 'custom' ? { start: this.rangeStart, end: this.rangeEnd } : rangeFor(this.preset, this.controller.now().date, summary, this.controller.days.values(), [...this.controller.summaries.values()]); }
     catch (error) { parent.createEl('p', { text: message(error), cls: 'planner-error' }); return; }
@@ -1515,7 +1529,7 @@ export class PlannerView extends ItemView {
     filters.createEl('p', { text: rangeNote, cls: 'planner-muted planner-review-range-note' });
     for (const side of ['start', 'end'] as const) {
       this.dateField(controls, range[side], `Review ${side} date`, date => {
-        this.preset = 'custom'; if (side === 'start') this.rangeStart = date; else this.rangeEnd = date; this.page = 0; this.draw();
+        this.preset = 'custom'; if (side === 'start') this.rangeStart = date; else this.rangeEnd = date; this.page = 0; this.draw(); this.rememberRange();
       }).dataset.plannerKey = `review-${side}`;
     }
     const project = controls.createEl('select', { attr: { 'aria-label': 'Project filter' } });

@@ -23,6 +23,10 @@ import { projectDifferences, settlePending, TotalsMemo, WAITING, waitingMessage 
 import { hotStreak } from './core/streaks';
 import { dayRecords } from './core/records';
 import { ORDINARY_DAY_NAME, ORDINARY_DAY_NOTE, ORDINARY_DAY_OFFER } from './core/ordinary-day';
+import { automaticHue, carriedColors, normalizedColors, projectHue as hueFor } from './core/project-colors';
+import type { ProjectColors } from './core/project-colors';
+import { normalizedRange } from './core/report-range';
+import type { ReportRange } from './core/report-range';
 import type { RoutineChoice } from './core/ordinary-day';
 import { activeIgnores } from './core/ignored-checks';
 import type { DayRecord } from './core/records';
@@ -70,7 +74,9 @@ export interface Settings extends EntryDefaults {
   dailyName: DailyName;
   /** Earlier prefix or suffix names: days made under them keep counting (0.2.141). */
   dailyNamesUsed: DailyName[];
-  autoUpdate: boolean; projectCodes: string[]; projectEmojis: ProjectEmojis;
+  autoUpdate: boolean; projectCodes: string[]; projectEmojis: ProjectEmojis; projectColors: ProjectColors;
+  /** The Report range last chosen (0.3.19): a preset, or custom dates. */
+  reportRange: ReportRange;
   projectGroups: ProjectGroup[]; weekendDays: number[]; showMarkerCounts: boolean;
   /** Lowercase activity names offered while typing; project codes are added automatically. */
   activityHelpers: string[];
@@ -79,7 +85,8 @@ export interface Settings extends EntryDefaults {
   ignoredChecks: string[];
 }
 export type GeneralSettings = Partial<Pick<Settings, 'autoUpdate' | 'summaryPath' | 'routinesFolder' | 'timezone' | 'dailyName' | 'activityHelpers'>>;
-type ReviewPreferences = Partial<Pick<Settings, 'projectGroups' | 'weekendDays' | 'showMarkerCounts'>>;
+type ReviewPreferences = Partial<Pick<Settings, 'projectGroups' | 'weekendDays' | 'showMarkerCounts' | 'projectColors' | 'reportRange'>>;
+export type { ReportRange } from './core/report-range';
 /** The two alternating recovery snapshots in the plugin folder. */
 const RECOVERY_FILES = ['recovery-0.json', 'recovery-1.json'];
 /** Attention entry for recovery history that could not be read at startup. */
@@ -87,7 +94,7 @@ const RECOVERY_HISTORY = 'recovery-history';
 const DEFAULTS: Settings = {
   ...ENTRY_DEFAULTS,
   summaryPath: 'thejaz-summary-now.md', routinesFolder: 'THEJAZ', lastRoutine: '', dailyName: DATE_ONLY, dailyNamesUsed: [],
-  timezone: systemTimeZone(), autoUpdate: true, projectCodes: [], projectEmojis: {},
+  timezone: systemTimeZone(), autoUpdate: true, projectCodes: [], projectEmojis: {}, projectColors: {}, reportRange: { preset: 'period' },
   projectGroups: [], weekendDays: [5], showMarkerCounts: true,
   activityHelpers: [...DEFAULT_ACTIVITY_HELPERS], ignoredChecks: []
 };
@@ -140,6 +147,7 @@ export class Controller {
   constructor(readonly app: App, private plugin: Plugin) {
     this.config = normalizePath(`${app.vault.configDir}/plugins/${plugin.manifest.id}`);
     this.port = new ObsidianPort(app, this.ownWrites);
+    this.port.onOutsideChange = path => { const file = app.vault.getAbstractFileByPath(path); if (file instanceof TFile) this.notifyFile(file); };
     this.recoveryPort = {
       read: path => path === PROJECT_SOURCES_PATH ? Promise.resolve(this.transferScopeText()) : path === EMOJI_PATH ? this.emojiText() : path === REGISTRY_PATH ? this.registryText() : this.port.read(path),
       replace: async (path, expected, text) => {
@@ -163,6 +171,10 @@ export class Controller {
       removeCreated: (path, expected) => { if ([REGISTRY_PATH, EMOJI_PATH, PROJECT_SOURCES_PATH].includes(path)) throw new Error('Project settings cannot be deleted.'); return this.port.removeCreated(path, expected); }
     };
     this.journal = new Journal(this.recoveryPort, data => this.persistJournal(data));
+    this.journal.onUnacknowledged = (_operation, error) => {
+      this.syncRecoveryIssue();
+      new Notice(`Saved, but recovery history could not be updated (${message(error)}). See the attention panel.`);
+    };
     this.started = new Promise<void>((resolve, reject) => { this.settleStart = error => error === undefined ? resolve() : reject(error instanceof Error ? error : new Error(message(error))); });
     this.started.catch(() => undefined);
   }
@@ -280,9 +292,15 @@ export class Controller {
   private async synchronizeProjects(dates?: Set<string>, definitions = false, operation: Operation | null = null): Promise<void> {
     if (this.pendingProjectWrite) { this.issues.set('projects', 'An earlier project change stopped partway, so new project codes are not added yet. Choose Finish interrupted edits.'); return; }
     await this.refreshSummaries();
-    const documents = [...this.days.values(), ...this.summarySources()].map(s => ({ path: s.path, text: s.text }));
     // Codes come from the already parsed index; days are parsed again only for a new code set.
     const codes = codesFromParsed(this.days.values(), this.summarySources(), this.settings.projectCodes);
+    // A day's edit guards that day, the summaries, and any other day that adds a code not yet
+    // registered (usually none); a full sync guards every note. Guarding the whole vault on every
+    // edit stopped edits whenever any other note changed meanwhile (0.3.17).
+    const unregistered = new Set(codes.filter(code => !this.settings.projectCodes.includes(code)));
+    const contributes = (day: Day) => Object.entries(day.recorded).some(([code, value]) => value > 0 && unregistered.has(code.toUpperCase()));
+    const guarded = dates ? [...this.days.values()].filter(day => (day.date !== null && dates.has(day.date)) || contributes(day)) : [...this.days.values()];
+    const documents = [...guarded, ...this.summarySources()].map(s => ({ path: s.path, text: s.text }));
     const days = this.codesKey(codes) === this.parsedWith ? [...this.days.values()]
       : [...this.days.values()].map(day => parseDay(day.text, day.path, codes));
     const emojis = this.assignedEmojis(codes);
@@ -358,6 +376,8 @@ export class Controller {
     this.applyDailyName();
     Object.assign(this.settings, normalizeEntryDefaults(this.settings));
     this.settings.projectEmojis = normalizedEmojis(this.settings.projectEmojis);
+    this.settings.projectColors = normalizedColors(this.settings.projectColors);
+    this.settings.reportRange = normalizedRange(this.settings.reportRange);
     this.settings.projectGroups = normalizeGroups(this.settings.projectGroups);
     this.settings.weekendDays = normalizeWeekends(this.settings.weekendDays);
     // Criteria now come from thejaz-criteria.md; the old marker source setting is dropped.
@@ -374,7 +394,11 @@ export class Controller {
       const x = v as { sequence?: number; snapshot?: string; checksum?: number } | null;
       return !!x && Number.isFinite(x.sequence) && typeof x.snapshot === 'string' && x.checksum === checksum(x.snapshot);
     }).sort((a, b) => b.sequence - a.sequence);
-    if (valid[0]) { this.recoverySequence = valid[0].sequence; await this.journal.load(JSON.parse(valid[0].snapshot)); }
+    if (valid[0]) {
+      this.recoverySequence = valid[0].sequence; await this.journal.load(JSON.parse(valid[0].snapshot));
+      // Records this version cannot use are reported and kept, not dropped unnoticed (0.3.21).
+      if (this.journal.discarded) await this.setAsideUnreadableRecovery(this.journal.discarded);
+    }
     else { await this.journal.load(null); await this.setAsideUnreadableRecovery(); }
     this.syncRecoveryIssue();
     this.initialized = true;
@@ -385,18 +409,27 @@ export class Controller {
    * Only once both are copied is a fresh snapshot written, so the next start is quiet; if a copy
    * fails, the files are left for a restart to try again.
    */
-  private async setAsideUnreadableRecovery(): Promise<void> {
+  private async setAsideUnreadableRecovery(discarded?: number): Promise<void> {
     const adapter = this.app.vault.adapter, present: string[] = [];
     for (const name of RECOVERY_FILES) if (await adapter.exists(`${this.config}/${name}`)) present.push(name);
     if (!present.length) return;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     let kept = true;
+    // A copy identical to one already kept is not made again, so failed starts do not pile up (0.3.25).
+    const copies = (await adapter.list(this.config).catch(() => ({ files: [] as string[] }))).files.filter(f => /recovery-unreadable-/.test(f));
     for (const name of present) {
-      try { await adapter.copy(`${this.config}/${name}`, `${this.config}/${name.replace('recovery-', `recovery-unreadable-${stamp}-`)}`); }
+      try {
+        const text = await adapter.read(`${this.config}/${name}`);
+        let already = false;
+        for (const copy of copies) if (copy.endsWith(name.replace('recovery', '')) && await adapter.read(copy).catch(() => null) === text) { already = true; break; }
+        if (!already) await adapter.copy(`${this.config}/${name}`, `${this.config}/${name.replace('recovery-', `recovery-unreadable-${stamp}-`)}`);
+      }
       catch { kept = false; }
     }
     if (kept) try { await this.persistJournal(this.journal.data); } catch { /* The next edit writes it. */ }
-    const lost = 'The planner\'s recovery history could not be read, so an edit interrupted before Obsidian started cannot be finished or undone here. Your notes are unchanged.';
+    const lost = discarded === undefined || discarded === Infinity
+      ? 'The planner\'s recovery history could not be read, so an edit interrupted before Obsidian started cannot be finished or undone here. Your notes are unchanged.'
+      : `${discarded} entr${discarded === 1 ? 'y' : 'ies'} in the planner's recovery history could not be read, so ${discarded === 1 ? 'that edit' : 'those edits'} cannot be finished or undone here. The rest of the history and your notes are unchanged.`;
     this.issues.set(RECOVERY_HISTORY, kept
       ? `${lost} New edits are protected as usual, and the unreadable files were kept in the plugin folder as recovery-unreadable files. Choose Dismiss.`
       : `${lost} The files were left as they are; restart Obsidian before making changes to try reading them again.`);
@@ -482,10 +515,24 @@ export class Controller {
       const next = { ...this.settings, ...(typeof updates === 'function' ? updates(this.settings) : updates) };
       next.projectGroups = normalizeGroups(next.projectGroups);
       next.weekendDays = normalizeWeekends(next.weekendDays);
+      next.projectColors = normalizedColors(next.projectColors);
+      next.reportRange = normalizedRange(next.reportRange);
       await this.plugin.saveData(next);
       Object.assign(this.settings, next);
       for (const [path, summary] of this.summaries) this.summaries.set(path, { ...summary, weekends: [...next.weekendDays] });
       this.emit();
+    });
+  }
+  /** The hue a project is shown in: its chosen color, or the automatic one (0.3.16). */
+  projectHue(code: string): number { return hueFor(code, this.settings.projectCodes, this.settings.projectColors); }
+  /** The hue a project would have without a chosen color. */
+  automaticProjectHue(code: string): number { return automaticHue(code, this.settings.projectCodes); }
+  /** Chooses a project's color, or with null returns it to the automatic one. Kept in settings only. */
+  async setProjectColor(code: string, hue: number | null): Promise<void> {
+    await this.setReviewPreferences(settings => {
+      const colors = { ...settings.projectColors }, key = code.trim().toUpperCase();
+      if (hue === null) delete colors[key]; else colors[key] = hue;
+      return { projectColors: colors };
     });
   }
   /** New on its day while no earlier date uses it; nothing is new while indexing is incomplete. */
@@ -585,6 +632,10 @@ export class Controller {
         for (const change of fresh.changes) { const raw = await this.port.read(change.path); if (raw !== null) this.ingest(change.path, raw); }
         this.reparseDays(); this.syncRecoveryIssue(); this.emit(); throw error;
       }
+      // The color follows a renamed or merged project. It is a preference: failing to save it
+      // reports the problem but leaves the finished transfer alone.
+      const colors = carriedColors(this.settings.projectColors, plan.source, plan.target);
+      if (colors !== this.settings.projectColors) { this.settings.projectColors = colors; try { await this.saveSettings(); } catch (error) { this.report(error); } }
       await this.checkSummaryStatus(); this.emit({ from: plan.source, to: plan.target }); this.scheduleCache();
     });
   }
@@ -879,6 +930,20 @@ export class Controller {
     const promise = this.mutation.then(fn, fn);
     this.mutation = promise.catch(() => undefined); return promise;
   }
+  /** Whether the day's footer differs from what its activities calculate. */
+  private footerStale(day: Day): boolean {
+    if (day.recordedOnly || day.legacy || day.diagnostics.some(d => d.blocks)) return false;
+    return footerPatches(day, false, this.settings.projectCodes).length > 0;
+  }
+  /**
+   * Compare totals is offered for a day whose totals conflict with its activities, as before
+   * 0.3.23, or whose footer is merely behind once every activity is known (0.3.24).
+   */
+  canCompareTotals(day: Day): boolean {
+    if (day.recordedOnly || day.legacy || day.diagnostics.some(d => d.blocks)) return false;
+    if ([...this.days.values()].filter(d => d.date === day.date).length !== 1) return false;
+    return disputed(day) || (calculate(day).complete && this.footerStale(day));
+  }
   async apply(change: Change, reconcile = false): Promise<void> {
     return this.enqueue(async () => {
       const start = performance.now();
@@ -889,24 +954,54 @@ export class Controller {
       if (before.legacy) throw new Error('This older format is available for reading. Open its Markdown source to edit it.');
       // Journal will safely rebase if an unrelated edit occurred after this view was rendered.
       await this.whenStarted();
-      let op = await this.journal.perform([change], change.label, true);
-      const current = await this.port.read(change.path);
-      if (current === null) throw new Conflict('The note was moved or renamed while saving. Open it and try again.');
-      let after = parseDay(current, change.path, this.settings.projectCodes);
-      if ((this.settings.autoUpdate || reconcile) && (reconcile || !this.userDisputed(before)) && !after.legacy && !after.diagnostics.some(d => d.blocks)) {
-        const footer = changeOf(after, footerPatches(after, false, this.settings.projectCodes), change.label);
-        if (op) await this.journal.append(op, footer);
-        else if (footer.patches.length) op = await this.journal.perform([footer], change.label, true);
-        const updated = await this.port.read(change.path);
-        if (updated === null) throw new Conflict('The note was moved or renamed while saving. Open it and try again.');
-        after = parseDay(updated, change.path, this.settings.projectCodes);
-        this.issues.delete(change.path);
+      const automatic = this.settings.autoUpdate || reconcile;
+      let op: Operation | null = null;
+      let step: 'activity' | 'total' | 'projects' | 'summary' | 'check' = 'activity';
+      try {
+        op = await this.journal.perform([change], change.label, automatic);
+        step = 'total';
+        const current = await this.port.read(change.path);
+        if (current === null) throw new Conflict('the note was moved or renamed while saving');
+        let after = parseDay(current, change.path, this.settings.projectCodes);
+        if (automatic && (reconcile || !this.userDisputed(before)) && !after.legacy && !after.diagnostics.some(d => d.blocks)) {
+          const footer = changeOf(after, footerPatches(after, false, this.settings.projectCodes), change.label);
+          if (op) await this.journal.append(op, footer);
+          else if (footer.patches.length) op = await this.journal.perform([footer], change.label, true);
+          const updated = await this.port.read(change.path);
+          if (updated === null) throw new Conflict('the note was moved or renamed while saving');
+          after = parseDay(updated, change.path, this.settings.projectCodes);
+          this.issues.delete(change.path);
+        }
+        this.days.set(change.path, after);
+        step = 'projects';
+        await this.synchronizeProjects(after.date ? new Set([after.date]) : undefined, automatic, op);
+        step = 'summary';
+        if (automatic) await this.updateSummary(after.date ? new Set([after.date]) : new Set(), op, before);
+        step = 'check';
+        await this.checkSummaryStatus();
+      } catch (error) {
+        // Until the activity is written, a failure is a real one: nothing was saved.
+        if (step === 'activity') throw error;
+        const raw = await this.port.read(change.path).catch(() => null);
+        if (raw !== null) this.ingest(change.path, raw);
+        this.syncRecoveryIssue();
+        if (step === 'total') {
+          const day = raw === null ? undefined : this.days.get(change.path);
+          const repair = day && this.canCompareTotals(day) ? 'Choose Compare totals, then Use calculated totals.' : 'Open the note to check its totals.';
+          this.issues.set(change.path, `Activity saved. The daily total still needs updating (${message(error)}).${op?.state === 'interrupted' ? '' : ' ' + repair}`);
+          new Notice('Activity saved. The daily total still needs updating; see the attention panel.');
+        } else if (step === 'projects') {
+          // The summary was not reached either; it waits for the same repair.
+          if (automatic && op && op.state === 'done') { op.summaryPending = true; try { await this.journal.save(); } catch { /* Reported below. */ } }
+          const repair = op?.state === 'interrupted' || this.pendingProjectWrite ? 'Choose Finish interrupted edits.' : 'Choose Sync summaries in Projects settings.';
+          this.issues.set('projects', `Your change was saved, but project registration did not finish (${message(error)}). ${repair}`);
+          new Notice('Saved. Project registration still needs attention; see the attention panel.');
+        } else if (step === 'summary') {
+          if (op && op.state === 'done') { op.summaryPending = true; try { await this.journal.save(); } catch { /* Reported below. */ } }
+          this.issues.set('summary', `Your change was saved. The summary still needs updating (${message(error)}). ${this.summaryRepair(op)}`);
+          new Notice('Saved. The summary still needs updating; see the attention panel.');
+        } else this.issues.set('summary', `Your change was saved, but checking the summary failed (${message(error)}). Nothing else was changed.`);
       }
-      this.days.set(change.path, after);
-      await this.synchronizeProjects(after.date ? new Set([after.date]) : undefined, this.settings.autoUpdate || reconcile, op);
-      if (this.settings.autoUpdate || reconcile) await this.updateSummary(after.date ? new Set([after.date]) : new Set(), op, before);
-      else if (op) await this.journal.finishSummary(op);
-      await this.checkSummaryStatus();
       this.performance.operations.push(performance.now() - start);
       this.scheduleCache(); this.emit();
     });
@@ -1038,7 +1133,7 @@ export class Controller {
     const summary = this.summaryOf(raw, path);
     if (!reconcile && summary.start && summary.end && dates.size &&
       [...dates].every(date => date < summary.start! || date > summary.end!)) {
-      if (operation) await this.journal.finishSummary(operation);
+      if (operation && operation.state !== 'interrupted') await this.journal.finishSummary(operation);
       return;
     }
     // An existing aggregate discrepancy must not be silently repaired as a side effect.
@@ -1057,12 +1152,20 @@ export class Controller {
       }
     }
     // `current` covers the same period and days as summaryPatches would; nothing was awaited since.
-    const update = summaryPatches(summary, this.days.values(), through, dates, reconcile, current, () => this.recordBests(summary));
+    let update: ReturnType<typeof summaryPatches>;
+    try { update = summaryPatches(summary, this.days.values(), through, dates, reconcile, current, () => this.recordBests(summary)); }
+    catch (error) {
+      // A legend gap or unreadable row: the day stays saved and the summary waits for Retry (0.3.21).
+      if (expected || reconcile) throw error;
+      if (operation) { operation.summaryPending = true; await this.journal.save(); }
+      this.issues.set('summary', `Your day was saved, but the summary was not updated (${message(error)}). ${this.summaryRepair(operation)}`); return;
+    }
     // Write exactly what was reviewed: a daily note edited since would change the figures.
     if (expected && JSON.stringify(update.patches) !== JSON.stringify(expected.patches)) throw new Conflict(PREVIEW_CHANGED);
     const interim = applyPatches(raw, update.patches);
     const final = applyPatches(interim, summaryEmojiChanges(parseSummary(interim, path), this.settings.projectEmojis).patches);
-    const change: Change = { path, base: raw, patches: minimalDiff(raw, final), label: 'Update summary' };
+    // A reviewed result is the user's choice and is never recalculated by Finish (0.3.28).
+    const change: Change = { path, base: raw, patches: minimalDiff(raw, final), label: expected || reconcile ? 'Use calculated totals' : 'Update summary', dates: [...dates].sort() };
     try {
       if (operation) await this.journal.append(operation, change);
       else if (change.patches.length) await this.journal.perform([change], change.label);
@@ -1070,8 +1173,9 @@ export class Controller {
       if (saved !== null) this.summaries.set(path, this.summaryOf(saved, path));
       this.pausedSummaries.delete(path);
       if (update.issues.length) this.issues.set('summary', groupDays(update.issues, SEE_REVIEW).join(' '));
-      else { this.issues.delete('summary'); if (operation) await this.journal.finishSummary(operation); }
-    } catch (error) { this.issues.set('summary', `Your day was saved, but the summary was not updated (${message(error)}). Choose Retry summary update.`); }
+      // A change left stopped because its record failed is confirmed by Finish, not here (0.3.30).
+      else { this.issues.delete('summary'); if (operation && operation.state !== 'interrupted') await this.journal.finishSummary(operation); }
+    } catch (error) { this.issues.set('summary', `Your day was saved, but the summary was not updated (${message(error)}). ${this.summaryRepair(operation)}`); }
   }
   /**
    * Replace `path`'s figures with the daily notes' totals; the configured summary by default.
@@ -1184,6 +1288,10 @@ export class Controller {
     await this.verifySummaryCheckpoints();
     // A completed check supersedes errors from earlier failed actions or startup.
     this.notices.clear(['operation', 'startup']);
+    for (const [key] of this.issues) {
+      const day = this.days.get(key);
+      if (day && !disputed(day) && !this.footerStale(day)) this.issues.delete(key);
+    }
     const path = this.settings.summaryPath, raw = await this.port.read(path);
     if (raw === null) this.summaries.delete(path);
     const summary = raw === null ? null : this.summaryOf(raw, path);
@@ -1209,10 +1317,6 @@ export class Controller {
       : 'The summary\'s Days line (YYYY-MM-DD - YYYY-MM-DD) is missing or unreadable. Choose Open summary note to fix it.', ...groupDays(full.issues));
     if (messages.length) this.issues.set('summary', messages.join(' '));
     else this.issues.delete('summary');
-    for (const [key] of this.issues) {
-      const day = this.days.get(key);
-      if (day && !disputed(day)) this.issues.delete(key);
-    }
     this.syncRecoveryIssue();
   }
   /**
@@ -1272,20 +1376,39 @@ export class Controller {
       await this.verifySummaryCheckpoints();
       // One blocked operation must not hide others; resuming one can also complete an older one's work.
       let failure: unknown, progressed = true;
+      // An edit that finished and then stopped again is not retried in the same Finish, so it cannot loop.
+      const tried = new Set<string>();
       while (progressed) {
         progressed = false; failure = undefined;
         for (const operation of this.journal.data.operations.filter(o => o.state === 'interrupted' || o.state === 'pending')) {
+          if (tried.has(operation.id)) { failure ??= new Conflict('A stopped edit stopped again while finishing. Your notes are safe; choose Finish interrupted edits again later.'); continue; }
+          const droppedDates = new Set<string>();
           try {
             if (isSummaryCheckpoint(operation)) throw new Conflict(this.issues.get(`checkpoint:${operation.id}`) ?? 'Recheck this summary checkpoint before continuing.');
             this.checkTransferScope(operation);
             await this.journal.retry(operation);
-          } catch (error) { failure ??= error; continue; }
-          progressed = true;
+          } catch (error) {
+            // A stale summary or project-settings write is recalculated rather than replayed.
+            if (!(error instanceof Conflict) || !this.droppable(operation)) { failure ??= error; continue; }
+            // The days whose summary rows the dropped writes would have changed (0.3.29).
+            for (const write of operation.writes.filter(w => w.state === 'prepared' && !w.path.startsWith('@'))) {
+              for (const date of write.dates ?? []) droppedDates.add(date);
+              const texts = await this.journal.recordedTexts(write).catch(() => null);
+              if (!texts?.before || !texts.after) continue;
+              const old = new Map(parseSummary(texts.before, write.path).rows.map(row => [row.date, row.value]));
+              for (const row of parseSummary(texts.after, write.path).rows) if (old.get(row.date) !== row.value) droppedDates.add(row.date);
+            }
+            if (!await this.journal.dropDerived(operation, path => this.isDerived(path))) { failure ??= error; continue; }
+          }
+          progressed = true; tried.add(operation.id);
           await this.refreshOperation(operation);
           this.emit(this.transferTransition(operation));
           if (operation.summaryPending) {
-            const dates = new Set(operation.writes.map(w => dateFromPath(w.path)).filter((date): date is string => date !== null));
-            await this.updateSummary(dates, operation);
+            const dates = new Set([...droppedDates, ...operation.writes.map(w => dateFromPath(w.path)).filter((date): date is string => date !== null)]);
+            // The day's earlier text lets the overwrite guard pause as it would have (0.3.29).
+            const source = operation.writes.find(w => dateFromPath(w.path) && w.before !== null);
+            const before = source?.before ? parseDay(source.before, source.path, this.settings.projectCodes) : undefined;
+            await this.updateSummary(dates, operation, before);
           }
         }
       }
@@ -1293,6 +1416,29 @@ export class Controller {
       await this.synchronizeProjects();
     });
     await this.retrySummary(); this.emit(); this.scheduleCache();
+  }
+  /** Summaries and project settings: data recalculated from the notes, never typed by hand. */
+  private isDerived(path: string): boolean {
+    return path === REGISTRY_PATH || path === EMOJI_PATH || path === this.settings.summaryPath || isSummaryPath(path) || this.summaries.has(path);
+  }
+  /**
+   * Whether a stopped change may finish without its derived writes: a day edit, not a project
+   * rename, merge or removal, whose summary changes are the point of the change.
+   */
+  private droppable(operation: Operation): boolean {
+    if (operation.writes.some(w => w.path === PROJECT_SOURCES_PATH)) return false;
+    if (/^(Rename|Merge) project |^(Unlink|Delete) \S+ project$/.test(operation.label)) return false;
+    // A paused summary is the user's to decide (0.3.29).
+    if (operation.writes.some(w => w.state === 'prepared' && this.pausedSummaries.has(w.path))) return false;
+    // A day edit, or project registration or an automatic summary update on its own: all are
+    // recalculated from the notes. A reviewed update, a context choice or a summary sort is the
+    // user's to decide and stays (0.3.28).
+    return operation.writes.some(w => w.state === 'saved' && dateFromPath(w.path) !== null && !this.isDerived(w.path))
+      || (/^(?:Register projects|Update project registry|Update summary)$/.test(operation.label) && operation.writes.every(w => this.isDerived(w.path)));
+  }
+  /** The button that helps with a saved change whose summary did not update: Finish while it is stopped. */
+  private summaryRepair(operation: Operation | null): string {
+    return operation?.state === 'interrupted' ? 'Choose Finish interrupted edits.' : 'Choose Retry summary update.';
   }
   async contextForDate(date: string): Promise<ContextSnapshot> {
     const sources: Summary[] = [];

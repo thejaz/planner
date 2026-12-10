@@ -2,6 +2,7 @@ import { Setting } from 'obsidian';
 import type { Controller } from '../controller';
 import { message } from './text';
 import { singleEmojiField } from './emoji-field';
+import { PROJECT_HUES } from '../core/project-colors';
 import { ManageProjectDialog, ProjectEmojiDialog, ProjectTransferDialog } from './dialogs';
 import { actionFeedback, help, syncResult, openSettingsDialog, quietSettingsLabels } from './settings-feedback';
 
@@ -27,10 +28,15 @@ export function projectSettings(parent: HTMLElement, c: Controller): () => void 
   const groupForm = groups.createEl('form', { cls: 'planner-project-add-form' });
   const groupName = groupForm.createEl('input', { type: 'text', placeholder: 'New group', attr: { 'aria-label': 'New group name' } });
   groupForm.createEl('button', { type: 'submit', text: 'Add group' });
+  // The project whose color swatches are open, if any; one at a time keeps the list calm.
+  let palette: string | null = null;
+  // After a color is chosen the swatches are gone, so focus returns to the project's color button.
+  let refocus: string | null = null;
   const save = async (action: () => Promise<void>) => { try { error.empty(); status.empty(); await action(); status.setText('Saved.'); } catch (e) { error.setText(message(e)); } };
   const paint = () => {
     const focused = root.ownerDocument.activeElement;
-    const focusName = focused && root.contains(focused) ? focused.getAttribute('aria-label') ?? (focused as HTMLElement).dataset.plannerAccessibleName : null;
+    const focusName = refocus ?? (focused && root.contains(focused) ? focused.getAttribute('aria-label') ?? (focused as HTMLElement).dataset.plannerAccessibleName : null);
+    refocus = null;
     list.empty(); groupList.empty(); conflicts.empty();
     if (c.issues.has('projects')) error.setText(c.issues.get('projects')!);
     for (const name of c.projectCodes().filter(value => value.toLowerCase().includes(search.value.trim().toLowerCase()))) {
@@ -38,7 +44,17 @@ export function projectSettings(parent: HTMLElement, c: Controller): () => void 
       const editEmoji = row.createEl('button', { text: c.settings.projectEmojis[name] ?? '+', attr: { 'aria-label': `Emoji for ${name}` } });
       editEmoji.onclick = () => openSettingsDialog(new ProjectEmojiDialog(c.app, c, name), editEmoji);
       help(editEmoji, 'Change project emoji');
-      row.createEl('strong', { text: name });
+      // A round swatch in the project's own color, beside its code shown in that color (0.3.16).
+      const named = row.createDiv({ cls: 'planner-project-setting-name' });
+      const hue = String(c.projectHue(name));
+      const color = named.createEl('button', { cls: 'planner-color-button', attr: { type: 'button', 'aria-label': `Color for ${name}`, 'aria-expanded': String(palette === name) } });
+      color.style.setProperty('--planner-project-hue', hue);
+      help(color, 'Change project color');
+      color.onclick = () => {
+        palette = palette === name ? null : name; paint();
+        list.querySelector<HTMLElement>('.planner-color-palette [aria-pressed="true"]')?.focus();
+      };
+      named.createEl('strong', { text: name, cls: 'planner-project-name' }).style.setProperty('--planner-project-hue', hue);
       const select = row.createEl('select', { attr: { 'aria-label': `Group for ${name}` } });
       select.createEl('option', { value: '', text: 'Unassigned' });
       c.settings.projectGroups.forEach((g, i) => select.createEl('option', { value: String(i), text: g.name }));
@@ -56,6 +72,21 @@ export function projectSettings(parent: HTMLElement, c: Controller): () => void 
       const remove = actions.createEl('button', { text: 'Remove', attr: { 'aria-label': `Remove ${name}` } });
       remove.onclick = () => openSettingsDialog(new ManageProjectDialog(c.app, c, name), remove);
       help(remove, 'Preview removal; choose whether activities stay.');
+      if (palette === name) {
+        const chosen = c.settings.projectColors[name];
+        const swatches = row.createDiv({ cls: 'planner-color-palette', attr: { role: 'group', 'aria-label': `Colors for ${name}` } });
+        const choose = (value: number | null) => { palette = null; refocus = `Color for ${name}`; void save(() => c.setProjectColor(name, value)); };
+        for (const option of PROJECT_HUES) {
+          const swatch = swatches.createEl('button', { cls: 'planner-color-swatch', attr: { type: 'button', 'aria-label': option.name, 'aria-pressed': String(chosen === option.hue) } });
+          swatch.style.setProperty('--planner-project-hue', String(option.hue));
+          help(swatch, `Use ${option.name} for ${name}`);
+          swatch.onclick = () => choose(option.hue);
+        }
+        const automatic = swatches.createEl('button', { cls: 'planner-color-automatic', text: 'Automatic', attr: { type: 'button', 'aria-pressed': String(chosen === undefined) } });
+        automatic.style.setProperty('--planner-project-hue', String(c.automaticProjectHue(name)));
+        help(automatic, 'Use the color Planner picks for this project.');
+        automatic.onclick = () => choose(null);
+      }
     }
     for (const conflict of c.emojiConflicts()) {
       const row = conflicts.createDiv();

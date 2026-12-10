@@ -1,13 +1,13 @@
-import { parseMarkerCriteria, selectMarkers, formatRowHighlight } from './marker-rules';
+import { parseMarkerCriteria, selectMarkers, formatRowHighlight, replaceRowSymbols } from './marker-rules';
 import type { MarkerCriteria } from './marker-rules';
 import { dateAdd, displayMinutes, linesOf, minutes, validDate } from './model';
 import type { Day, Line, Patch } from './model';
 import { effectiveTotals, disputed } from './reader';
 import { patch } from './changes';
 import { projectEmojiSource } from './project-emojis';
-import { earlierBests, markRecord } from './records';
+import { earlierBests, hasRecordMark, markRecord } from './records';
 import { chooseDay, folderCounts } from './day-choice';
-import { PERIOD, RETIRED_PERIOD, RETIRED_SUMMARY_ROW, SUMMARY_ROW, summaryRow } from './syntax';
+import { PERIOD, RETIRED_PERIOD, RETIRED_SUMMARY_ROW, SUMMARY_ROW, rowAmountMinutes, summaryRow } from './syntax';
 
 /** Filename-only discovery; folder names and note contents do not opt a file in. */
 export function isSummaryPath(path: string): boolean {
@@ -71,7 +71,7 @@ export function parseSummary(text: string, path: string, weekends: number[] = [5
     }
     const iso = SUMMARY_ROW.exec(line.raw), old = iso ? null : RETIRED_SUMMARY_ROW.exec(line.raw);
     if (iso && daysDepth >= 0 && validDate(iso[2]!)) {
-      result.rows.push({ date: iso[2]!, line: line.index, value: iso[3] === '?' ? null : minutes(iso[3]!) });
+      result.rows.push({ date: iso[2]!, line: line.index, value: iso[3] === '?' ? null : minutes(rowAmountMinutes(iso[3]!)) });
       lastMonthDay = iso[2]!.slice(5); year = +iso[2]!.slice(0, 4);
     } else if (old && result.start && daysDepth >= 0) {
       // Retired MM-DD rows: the year is inferred from the period, rolling over at New Year.
@@ -82,7 +82,7 @@ export function parseSummary(text: string, path: string, weekends: number[] = [5
       const date = `${year}-${monthDay}`;
       lastMonthDay = monthDay;
       if (validDate(date)) {
-        const value = old[3] === '?' ? null : minutes(old[3]!);
+        const value = old[3] === '?' ? null : minutes(rowAmountMinutes(old[3]!));
         result.rows.push({ date, line: line.index, value });
         result.retired.push({ line: line.index, message: `Write this row in the current form: ${summaryRow(date, value ?? '?')}` });
       }
@@ -205,10 +205,7 @@ export function marker(value: number, date: string, existing: string, thresholds
 export function replaceSummaryMarkers(raw: string, value: number, symbols: string): string {
   const record = SUMMARY_ROW.exec(raw);
   if (!record || record[3] === '?') throw new Error('open the summary source and use a readable row, such as 2026-05-24 = 300, before changing its markers.');
-  const suffix = /^\s*(?:(?:🦥|❄[\uFE0E\uFE0F]?|🔥|😎|☁[\uFE0E\uFE0F]?|🕶[\uFE0E\uFE0F]?|😣|✌[\uFE0E\uFE0F]?)\s*)*(.*)$/u.exec(record[4]!)![1]!;
-  const wrappers = record[1]!.match(/==|\*\*|\*|~~/g) ?? [];
-  const closes = wrappers.length && suffix.startsWith(wrappers.at(-1)!);
-  return record[1]! + summaryRow(record[2]!, value, symbols) + (suffix && !closes ? ' ' : '') + suffix;
+  return replaceRowSymbols(raw, symbols, record[1]! + summaryRow(record[2]!, value));
 }
 export function sortedProjectPatches(summary: Summary, values?: Record<string, number>): Patch[] {
   if (new Set(summary.projects.map(p => p.code)).size !== summary.projects.length)
@@ -298,6 +295,18 @@ export function summaryPatches(summary: Summary, source: Iterable<Day>, through:
       const heading = summary.lines.find(l => /^#{1,6}\s+Days(?:\s*\(|\s*$)/i.test(l.raw));
       const at = following ? summary.lines[following.line]!.start : last ? summary.lines[last.line]!.fullEnd : heading?.fullEnd;
       if (at !== undefined) insertRows.set(at, [...(insertRows.get(at) ?? []), next]);
+    }
+  }
+  if (!reconcile && changedDates.size) {
+    const first = [...changedDates].sort()[0]!;
+    for (const target of summary.rows) {
+      if (target.date <= first || changedDates.has(target.date) || target.value === null) continue;
+      const line = summary.lines[target.line]!;
+      // Judged by the day's own note; when the note and the row disagree, the mark stays (0.3.22).
+      const own = totals.rows.find(row => row.date === target.date);
+      if (!own || own.sum === null || own.disputed || own.sum !== target.value) continue;
+      if (hasRecordMark(line.raw) && !isRecord(target.date, own.sum))
+        patches.push(patch(summary.text, line.start, line.end, markRecord(line.raw, false)));
     }
   }
   for (const [at, rows] of insertRows) {

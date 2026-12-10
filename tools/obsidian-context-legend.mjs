@@ -74,10 +74,13 @@ try {
   await open(); await choose('ordinary'); assert((await raw()).includes('2011-01-02 = 20 😣'));
   checks.push('Selecting a different context replaces the prior context; ordinary clears context without changing productivity credit');
   await page.evaluate(async () => { await app.workspace.getLeavesOfType('thejaz-planner')[0].view.navigate('2011-01-03'); });
-  await open(); await page.locator('.modal input[data-context=excused]').check(); assert((await page.locator('.modal .planner-context-result').innerText()).includes('No special context will remain')); await choose('excused');
+  // 0.3.15: excused (0-29m) is not offered at 200m; its row says why.
+  await open(); assert(await page.locator('.modal input[data-context=excused]').isDisabled());
+  assert((await page.locator('.modal .planner-context-choice.is-unavailable').innerText()).includes('this day has 200m'));
+  await page.keyboard.press('Escape'); await page.locator('.modal').waitFor({ state: 'detached' });
   assert((await raw()).includes('2011-01-03 = 200 ❄️')); assert(!(await raw()).includes('200 ✌'));
   await open(); assert.equal(await page.locator('.modal input[type=radio]:checked').inputValue(), 'ordinary'); await page.keyboard.press('Escape');
-  checks.push('Excused at 200m saves only normal productivity and reopens as ordinary when no applicable context marker exists; the dialog explains the range');
+  checks.push('Excused at 200m is unavailable with its range and the day\'s minutes shown, so nothing is saved, and the day reopens as ordinary');
   await open(); await choose('buffer'); assert((await raw()).includes('2011-01-03 = 200 ☁️❄️'));
   await open(); await choose('at-ease'); assert((await raw()).includes('2011-01-03 = 200 🕶️❄️'));
   await open(); await choose('ordinary');

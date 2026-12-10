@@ -3,6 +3,143 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.31
+
+- Finish always knows which days a stopped summary update was for, so their
+  summary rows are recalculated too.
+- A plan written between two `---` lines is read even when indented, unless the
+  block holds note properties.
+
+## New in 0.3.30
+
+- If recovery history cannot be saved, a summary that was written is no longer
+  reported as not updated, and Finish interrupted edits stays offered.
+
+## New in 0.3.29
+
+- A daily total or summary that was written but could not be recorded no longer
+  shows as failed.
+- When Finish recalculates a stopped summary update, it updates the day it was for
+  and still pauses instead of overwriting figures you typed.
+
+## New in 0.3.28
+
+- Finish never replaces a reviewed Use calculated totals with a plain recalculation,
+  and never recalculates a summary whose updates are paused.
+
+## New in 0.3.27
+
+- Finish always completes a stopped automatic summary update, by recalculating it,
+  even if the summary was edited since.
+- Comments and list values in note properties are never read as plan rows.
+
+## New in 0.3.26
+
+- A routine that opens with a plain `---` line keeps its activities when a day is
+  made from it; real note properties are still left alone.
+- Finish never drops a context choice, a summary sort or a reviewed summary
+  update; only project registration is recalculated on its own.
+
+## New in 0.3.25
+
+- **Saved stays saved.** If an edit, Undo or Redo is written but recording it in the
+  recovery history fails, it no longer looks failed (pressing Undo again could undo
+  a second change); Finish interrupted edits confirms it later.
+- **Unstuck project registration.** A stopped summary or project-registration step
+  finishes by recalculating instead of blocking all registration.
+- **Summary rows.** `2 hours` and `1 hr 30 min` read as hours again; a trailing
+  backslash line break and punctuation after the markers are kept; only the last
+  `==new record==` is removed; Shift and Rebuild end times keep `24:00`.
+
+## New in 0.3.24
+
+- When a day's totals conflict with its activities, **Compare totals** can use
+  recorded minutes even if the end time is unknown (`? (30) : chp`). If a
+  checked project's minutes are unknown (`09:30 (?) : chp`), enter its minutes
+  before comparing totals.
+- If an activity is saved but its daily total is not, the day says so in the
+  attention panel, with the fix that can help.
+- With automatic totals off, a failed project registration says so and points
+  to Sync summaries.
+- A note that starts with a plain `---` line gets new rows above its footer rule.
+
+## New in 0.3.23
+
+- **Add never repeats an activity.** If the daily total fails to save after the
+  activity is saved, the form still clears and the attention panel says the total
+  still needs updating. With automatic totals off, a failed summary check no longer
+  offers Retry summary update.
+- **Day context and notes.** A new context replaces one written after a closing
+  `*`; an emoji inside a bold note (`**☁️ weather**`) is left alone; moving a marker
+  inside the emphasis keeps your spacing before the note.
+
+## New in 0.3.22
+
+- **Saved means saved.** If the summary fails after an activity is saved, the entry
+  form still clears and the attention panel says the summary still needs updating,
+  so Add is not pressed twice.
+- **Summary rows.** `100min reading` counts as 100 minutes; a context marker written
+  after a closing `*` is kept; a closing `***` stays together; a later day's record
+  mark stays when its note and the summary disagree.
+- **Recovery.** A stored entry that does not say whether it was saved is reported
+  instead of being taken as finished.
+
+## New in 0.3.21
+
+- **Safer recovery.** A stopped edit whose writes were all saved before Obsidian
+  closed now finishes even if you edited the note since. Recovery entries that
+  cannot be read are reported and kept aside instead of being dropped unnoticed.
+- **Summary rows.** A note after the minutes that starts with "h" or "m"
+  (`= 100 hiking`) is no longer read as hours or minutes. Markers written after a
+  closing `*` are replaced instead of repeated, and a later day's `==new record==`
+  that an edit made untrue is removed.
+- **Day edits.** `24:00` is kept as written; nested (indented) rows keep their
+  indentation when edited and their checkbox works; Add never places rows above
+  frontmatter; Match durations keeps a written credit (`30/60` becomes `30/45`);
+  Shift handles `( 30 )` with spaces.
+
+## New in 0.3.20
+
+- After you pick a project color with the keyboard, focus returns to that
+  project's color button, and screen readers name each swatch once.
+- A saved custom Report range that is not a valid pair of dates opens as This
+  summary period instead of showing an error.
+
+## New in 0.3.19
+
+- **Report remembers your range.** The Report opens on the range you chose last,
+  such as Past 7 days or your own dates, instead of always This summary period.
+  A preset follows today's date; custom dates stay as you set them.
+
+## New in 0.3.18
+
+- **Opens where you left off.** The planner now reopens on the day and view you
+  last had, instead of a day Obsidian happened to save earlier.
+
+## New in 0.3.17
+
+- **Stopped edits no longer get stuck.** An edit to a day guards only that day and
+  the summaries, not every note in the vault, so a change to some other note no
+  longer stops it partway. If a stopped edit left only its summary or project
+  settings unfinished, **Finish interrupted edits** recalculates them from the
+  current notes instead of refusing because the day was edited since.
+
+## New in 0.3.16
+
+- **Project colors.** In Settings > Projects & groups, the round swatch beside a
+  project opens twelve colors and **Automatic**. The color shows at once on the
+  project's chips and names in light and dark themes. It is kept in plugin
+  settings, never in notes, and follows the project when you rename or merge it.
+  **Automatic** returns the project to the color Planner gave it before.
+
+## New in 0.3.15
+
+- **Day context shows only what can apply.** A context whose minute range leaves
+  out the day (for example ✌ excused, 0–29m, on a 120m day) is grayed out, and its
+  row says why: "Only for 0-29m; this day has 120m." Choosing it used to save
+  nothing, so the day reopened as ordinary. at-ease and buffer, which fit any
+  minutes, stay available. A context already saved stays selectable.
+
 ## New in 0.3.13
 
 - **Unreadable recovery history is reported.** If both recovery files exist but
@@ -314,7 +451,7 @@ confirmation starts on its delete button, so Delete then
 Enter confirms; Escape cancels and Undo restores the operation.
 
 In Settings, **Projects & groups** lets you create groups and assign each project
-once. Report adds a quiet text row of group totals above project chips; groups
+once, and choose each project's color from the swatch beside its code. Report adds a quiet text row of group totals above project chips; groups
 are stored only in plugin settings. **Reports & markers** identifies the shared
 criteria note, toggles recorded marker counts, and chooses weekend days.
 Counts follow Report dates and actual

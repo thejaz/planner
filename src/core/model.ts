@@ -101,7 +101,7 @@ export interface Totals {
   plannedSum: number; complete: boolean;
 }
 export interface Patch { start: number; end: number; before: string; after: string }
-export interface Change { path: string; base: string; patches: Patch[]; label: string; strictSource?: boolean }
+export interface Change { path: string; base: string; patches: Patch[]; label: string; strictSource?: boolean; /** Days a summary write is for. */ dates?: string[] }
 
 export function linesOf(text: string): Line[] {
   const result: Line[] = [];
@@ -190,6 +190,8 @@ export function clockMinutes(time: string): number | null {
   if (!match || +match[1]! > 23 || +match[2]! > 59) return null;
   return +match[1]! * 60 + +match[2]!;
 }
+/** An end time to write: exactly midnight after a day stays 24:00, which reads forward from any earlier time (0.3.25). */
+export function endTimeText(minutes: number): string { return minutes === 1440 ? '24:00' : clockText(minutes); }
 export function clockText(minutes: number): string {
   const m = ((minutes % 1440) + 1440) % 1440;
   return `${Math.floor(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}`;

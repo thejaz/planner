@@ -91,38 +91,62 @@ Only 😣 receives whole-row highlighting.
 - replaces | 🕶️, ☁️ | 😣, ✌, 😎
 `;
 // Only the leading marker run belongs to the record, never an annotation's emoji.
-const RECORD = /^(\s*(?:(?:==|\*\*|\*|~~)\s*)*(?:\d{4}-\d{2}-\d{2}\s*=|\d{2}-\d{2}\s*:)\s*(?:\d+\s*h(?:\s*\d+\s*m)?|\d+\s*m?|\?))(\s*(?:(?:🦥|❄[\uFE0E\uFE0F]?|🔥|😎|☁[\uFE0E\uFE0F]?|🕶[\uFE0E\uFE0F]?|😣|✌[\uFE0E\uFE0F]?)\s*)*)(.*)$/u;
+const RECORD = /^(\s*(?:(?:==|\*\*|\*|~~)\s*)*(?:\d{4}-\d{2}-\d{2}\s*=|\d{2}-\d{2}\s*:)\s*(?:\d+(?!\d)\s*(?:hours?|hrs?|h)(?![A-Za-z])(?:\s*\d+(?!\d)(?:\s*(?:minutes?|mins?|m)(?![A-Za-z]))?)?|\d+(?!\d)(?:\s*(?:minutes?|mins?|m)(?![A-Za-z]))?|\?))(\s*(?:(?:🦥|❄[\uFE0E\uFE0F]?|🔥|😎|☁[\uFE0E\uFE0F]?|🕶[\uFE0E\uFE0F]?|😣|✌[\uFE0E\uFE0F]?)\s*)*)(.*)$/iu;
+const MARKER = '(?:🦥|❄[\\uFE0E\\uFE0F]?|🔥|😎|☁[\\uFE0E\\uFE0F]?|🕶[\\uFE0E\\uFE0F]?|😣|✌[\\uFE0E\\uFE0F]?)';
+const EXTERNAL_MARKERS = new RegExp(`^(?:\\s*${MARKER})+`, 'u');
+
+/** Only a complete, adjacent closing run can be followed by markers belonging to the row. */
+function rowWrappers(record: RegExpExecArray) {
+  const opening = ANY_SUMMARY_ROW_PREFIX.exec(record[1]!)?.[1] ?? '';
+  const expected = opening.match(/==|~~|\*/g)?.reverse().join('') ?? '';
+  const closing = /\s$/.test(record[2]!) ? '' : /^(?:==|~~|\*)+/.exec(record[3]!)?.[0] ?? '';
+  return { opening, closing, complete: closing === expected };
+}
+function externalMarkers(record: RegExpExecArray, close: string): string {
+  return close ? EXTERNAL_MARKERS.exec(record[3]!.slice(close.length))?.[0] ?? '' : '';
+}
+function recordedSymbols(record: RegExpExecArray): string {
+  const { closing, complete } = rowWrappers(record);
+  return record[2]! + (complete ? externalMarkers(record, closing) : '');
+}
 export function rowMarkers(raw: string): string {
   const record = RECORD.exec(raw);
-  return record ? canonical(record[2]!) : ANY_SUMMARY_ROW_PREFIX.test(raw) ? '' : canonical(raw);
+  return record ? canonical(recordedSymbols(record).trimStart()) : ANY_SUMMARY_ROW_PREFIX.test(raw) ? '' : canonical(raw);
 }
-export function replaceRowSymbols(raw: string, symbols: string): string {
+export function replaceRowSymbols(raw: string, symbols: string, updatedPrefix?: string): string {
   const record = RECORD.exec(raw);
   if (!record) throw new Error('Use a readable summary row, such as 2026-05-24 = 300.');
-  const suffix = record[3]!;
-  const prefixFormatting = ANY_SUMMARY_ROW_PREFIX.exec(record[1]!)?.[1] ?? '';
-  const suffixToken = /^(==|\*\*|\*|~~)/.exec(suffix)?.[1];
-  const closing = suffixToken && prefixFormatting.includes(suffixToken);
-  const separator = suffix && !closing ? /\s+$/.exec(record[2]!)?.[0] ?? ' ' : '';
-  return record[1]!.trimEnd() + (symbols ? ' ' + symbols : '') + separator + suffix;
-}
-/** Remove only a highlight that opens around the date row, retaining bold and inline notes. */
-function stripRowHighlight(raw: string): string {
-  const prefix = /^(\s*(?:(?:==|\*\*)\s*)*)(?=\d{4}-\d{2}-\d{2}\s*=|\d{2}-\d{2}\s*:)/.exec(raw);
-  if (!prefix || !prefix[1]!.includes('==')) return raw;
-  const close = raw.indexOf('==', prefix[0].length);
-  if (close < 0) return raw;
-  return prefix[1]!.replace('==', '') + raw.slice(prefix[0].length, close) + raw.slice(close + 2);
+  const { closing, complete } = rowWrappers(record);
+  const external = complete ? externalMarkers(record, closing) : '';
+  const rest = record[3]!.slice(closing.length + external.length);
+  // Keep the text following removed markers verbatim, including punctuation and Markdown hard breaks.
+  const spacing = /\s+$/.exec(record[2]!)?.[0] ?? '';
+  const separator = closing ? '' : spacing || (rest && !/^[\p{P}\\]/u.test(rest) ? ' ' : '');
+  return (updatedPrefix ?? record[1]!) + (symbols ? ' ' + symbols : '') + separator + closing + rest;
 }
 export function formatRowHighlight(raw: string, symbols: string): string {
-  const clean = stripRowHighlight(raw);
-  if (!symbols.includes('😣')) return clean;
-  const record = RECORD.exec(clean);
-  if (!record) return clean;
-  const closing = /^(?:\*\*|\*|~~)*/.exec(record[3]!)![0];
-  const end = clean.length - record[3]!.length + closing.length;
-  return `==${clean.slice(0, end).trimEnd()}==` + clean.slice(end);
-
+  const record = RECORD.exec(raw);
+  if (!record) return raw;
+  const { opening, closing, complete } = rowWrappers(record);
+  const low = symbols.includes('😣');
+  if (opening.includes('==')) {
+    // A row highlight closes beside the markers. A later highlight belongs to the annotation.
+    // Earlier writers inserted a space before a crossed highlight closer on nested emphasis.
+    if (/^\s*==[*~]/.test(opening) && !complete && /^==(?=\s|$)/.test(record[3]!)) {
+      const clean = record[1]!.replace('==', '') + record[2]!.replace(/ $/, '') + record[3]!.slice(2);
+      return low ? formatRowHighlight(clean, symbols) : clean;
+    }
+    if (low || !closing.includes('==')) return raw;
+    return record[1]!.replace('==', '') + record[2] + record[3]!.replace('==', '');
+  }
+  if (!low) return raw;
+  // When emphasis continues through an annotation, nest the highlight inside that emphasis.
+  const start = complete ? raw.search(/\S/) : opening.length;
+  const end = complete && closing ? raw.length - record[3]!.length + closing.length
+    : (record[1]! + record[2]!).trimEnd().length;
+  // A highlight closer never touches a following == (a glued record mark would read as ====).
+  const after = raw.slice(end);
+  return raw.slice(0, start) + '==' + raw.slice(start, end) + '==' + (after.startsWith('==') ? ' ' : '') + after;
 }
 export function selectMarkers(value: number, date: string, existing: string,
   thresholds: {low: number; cool: number; hot: number}, weekends: number[], criteria?: MarkerCriteria): string {
@@ -143,7 +167,7 @@ export function selectMarkers(value: number, date: string, existing: string,
     const expiredNumeric = definitions.some(d => d && d.min !== undefined && !inRange(d, value));
     if (!criteria.combinations.length && eligible.length && !expiredNumeric) {
       // Permissive policy: preserve the saved combination, rather than inventing a new one.
-      if (eligible.length === keys.length) return RECORD.exec(existing)?.[2]?.trim() ?? existing.trim();
+      if (eligible.length === keys.length) { const record = RECORD.exec(existing); return record ? recordedSymbols(record).trim() : existing.trim(); }
       return eligible.map(d => d.symbol).join('');
     }
     const contexts = eligible.filter(d => d.context);

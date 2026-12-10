@@ -82,6 +82,13 @@ collapsed to one root commit and the two earlier public releases were replaced b
 gitignored `docs/local/`. The earlier history is a private bundle in the same
 backups folder (`planner-git-history-2026-11-19-ec84997.bundle`); never push it.
 
+On 25 November 2026 (0.3.14) and again on 10 December 2026 (0.3.32), at the
+owner's request, the commits made since the previous public release were
+combined into one commit before publishing, so intermediate versions are not
+published. The originals are private bundles in the same backups folder
+(`planner-before-squash-4978b78.bundle` and
+`planner-git-history-2026-12-10-b62843e.bundle`); never push them.
+
 ## Public-source handoff
 
 Before any authorized publication, follow `public-release.md`. Pushing `main` is

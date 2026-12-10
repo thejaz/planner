@@ -10,7 +10,9 @@
  *                period `Days (2026-05-24 - 2027-05-23)`
  */
 
-import { activityGroup } from './model';
+import { load, FAILSAFE_SCHEMA } from 'js-yaml';
+import { activityGroup, linesOf } from './model';
+import type { Line } from './model';
 
 /** `LABEL = number`, the one form for every total. */
 export function totalLine(code: string, value: number): string { return `${code} = ${value}`; }
@@ -38,16 +40,48 @@ export function headingDate(raw: string): string | null {
   return `20${year}-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}`;
 }
 const DAY_HEADING = /^##[ \t]+(?:plan for\b.*|recorded totals(?:[ \t]+##)?[ \t]*)$/i;
+/** Keep structural Markdown lines, with offsets into the original note. */
+function outsideFences(lines: Line[]): Line[] {
+  let fence = '';
+  return lines.filter(line => {
+    const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line.raw);
+    if (!fence && marker) { fence = marker[1]!; return false; }
+    if (!fence) return true;
+    if (marker && marker[1]!.startsWith(fence) && !marker[2]!.trim()) fence = '';
+    return false;
+  });
+}
+export function dayBodyLines(lines: Line[]): Line[] {
+  if (!lines.length || !/^\uFEFF?---[ \t]*$/.test(lines[0]!.raw)) return outsideFences(lines);
+  const close = lines.findIndex((line, i) => i > 0 && /^---[ \t]*$/.test(line.raw));
+  if (close < 0) return outsideFences(lines.slice(1));
+  const body = outsideFences(lines.slice(close + 1));
+  if (body.some(line => DAY_HEADING.test(line.raw.trim()))) return body;
+  // Older plans and routines enclose their heading, sections or activities between horizontal
+  // rules. A properties mapping is metadata even with a plan-like comment; anything else that
+  // holds plan content is Markdown, so its rows are read (0.3.26).
+  const before = outsideFences(lines.slice(1, close));
+  try {
+    const properties = load(lines.slice(1, close).map(line => line.raw).join('\n'), { schema: FAILSAFE_SCHEMA });
+    if (properties && typeof properties === 'object' && !Array.isArray(properties)) return body;
+    // Nothing but comments is metadata, unless one of them is the plan heading.
+    if ((properties === null || properties === undefined) && !before.some(line => DAY_HEADING.test(line.raw))) return body;
+  } catch { /* Markdown between horizontal rules need not be valid YAML. */ }
+  // Section headings and activity rows; a single # is a YAML comment. Indented ones count only
+  // when no line looks like a property ("key:"), whose list values may hold checkboxes (0.3.31).
+  const indent = before.some(line => /^[^\s#:-][^:]*:(?:\s|$)/.test(line.raw)) ? '' : '[ \\t]*';
+  const heading = new RegExp(`^${indent}#{2,6}\\s`), row = new RegExp(`^${indent}-\\s+\\[[ xX]\\]\\s`);
+  const planContent = (line: Line) => DAY_HEADING.test(line.raw) || heading.test(line.raw) || row.test(line.raw);
+  return before.some(planContent) ? outsideFences(lines.slice(1)) : body;
+}
 /**
  * A YYYY-MM-DD note is a planner day when it says so: a `## plan for …` or
  * `## recorded totals` heading and a `SUM = n` total, outside code fences. Any
  * other note with a date name (a journal, meeting notes) is not the planner's.
  */
 export function isPlannerDay(text: string): boolean {
-  let fence = false, heading = false, sum = false;
-  for (const raw of text.split(/\r?\n/)) {
-    if (/^\s*(```|~~~)/.test(raw)) { fence = !fence; continue; }
-    if (fence) continue;
+  let heading = false, sum = false;
+  for (const { raw } of dayBodyLines(linesOf(text))) {
     heading ||= DAY_HEADING.test(raw.replace(/^\uFEFF/, '').trim());
     sum ||= /^SUM\s*=\s*\d+$/.test(raw.replace(/\*\*/g, '').replace(/\[\^[^\]]+\]/g, '').trim());
   }
@@ -62,7 +96,15 @@ export const MALFORMED_TOTAL = /^([A-Z][A-Z0-9]*)\s*=\s*(.*)$/;
 export const RETIRED_TOTAL = /^(\d+)\s*:\s*([A-Z][A-Z0-9]*)(?:\s+add)?$/i;
 
 const WRAP = String.raw`\s*(?:(?:==|\*\*|\*|~~)\s*)*`;
-const ROW_AMOUNT = String.raw`\d+\s*h(?:\s*\d+\s*m?)?|\d+(?:\s*m)?`;
+// Every digit is read first, and h or m is a unit only when it ends its word: `= 100 hiking`
+// and `= 100min reading` are 100 minutes and a note; `= 2h30` is 150 (0.3.22).
+// Unit words count too: h, hr, hrs, hour, hours; m, min, mins, minute, minutes (0.3.25).
+const HOURS = '(?:hours?|hrs?|h)', MINUTES = '(?:minutes?|mins?|m)';
+const ROW_AMOUNT = String.raw`\d+(?!\d)\s*${HOURS}(?![a-z])(?:\s*\d+(?!\d)(?:\s*${MINUTES}(?![a-z]))?)?|\d+(?!\d)(?:\s*${MINUTES}(?![a-z]))?`;
+/** A summary amount in minutes, with unit words read as h and m. */
+export function rowAmountMinutes(amount: string): string {
+  return amount.replace(/\s*(?:hours?|hrs?)(?![a-z])/gi, 'h').replace(/\s*(?:minutes?|mins?)(?![a-z])/gi, 'm');
+}
 /** Summary row: groups 1 = leading formatting, 2 = date, 3 = amount or ?, 4 = rest. */
 export const SUMMARY_ROW = new RegExp(String.raw`^(${WRAP})(\d{4}-\d{2}-\d{2})\s*=\s*(${ROW_AMOUNT}|\?)(.*)$`, 'i');
 /** Retired summary row `05-24 : 300 🔥`: groups 1 = formatting, 2 = MM-DD, 3 = amount or ?, 4 = rest. */

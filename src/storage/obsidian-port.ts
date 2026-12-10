@@ -3,6 +3,8 @@ import { Conflict, minimalDiff } from '../core/changes';
 import type { FilePort } from './journal';
 
 export class ObsidianPort implements FilePort {
+  /** Called when a note held text other than the planner's write once that write ended (0.3.21). */
+  onOutsideChange: (path: string) => void = () => undefined;
   constructor(private app: App, readonly ownWrites: Set<string>) {}
   private editors(path: string): MarkdownView[] {
     return this.app.workspace.getLeavesOfType('markdown').map(l => l.view)
@@ -34,6 +36,9 @@ export class ObsidianPort implements FilePort {
         const changes = minimalDiff(expected, content).map(p => ({ from: editor.offsetToPos(p.start), to: editor.offsetToPos(p.end), text: p.after }));
         editor.transaction({ changes }, 'thejaz-planner');
         await view.save();
+        // Typing during the save is hidden by ownWrites; notice it once the write is over.
+        // The editor may hold LF for a CRLF note; only a real difference counts (0.3.24).
+        if (editor.getValue().replace(/\r\n/g, '\n') !== content.replace(/\r\n/g, '\n')) queueMicrotask(() => this.onOutsideChange(path));
         return;
       }
       const file = this.app.vault.getAbstractFileByPath(path);

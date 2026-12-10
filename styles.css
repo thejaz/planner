@@ -362,6 +362,17 @@
 .planner-settings-section .planner-group-list .setting-item-control input { width: 100%; }
 .planner-project-setting-row { display: grid; grid-template-columns: 38px minmax(60px, 1fr) minmax(110px, 180px) auto; gap: 12px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--background-modifier-border); }
 .planner-project-setting-row button { color: var(--text-normal); background: var(--background-primary); }
+.planner-project-setting-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.planner-project-setting-name strong { overflow: hidden; text-overflow: ellipsis; }
+.planner .planner-project-setting-row button.planner-color-button, .planner-project-setting-row button.planner-color-button, .planner-project-setting-row button.planner-color-swatch { flex: 0 0 auto; width: 18px; height: 18px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid hsl(var(--planner-project-hue) 55% 45%); background: hsl(var(--planner-project-hue) 65% 88%); box-shadow: none; cursor: pointer; }
+.planner-project-setting-row button.planner-color-swatch { width: 22px; height: 22px; }
+.planner-project-setting-row button.planner-color-button:hover, .planner-project-setting-row button.planner-color-swatch:hover { transform: scale(1.12); }
+.planner-project-setting-row button.planner-color-swatch[aria-pressed="true"], .planner-project-setting-row button.planner-color-button[aria-expanded="true"] { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.planner-project-setting-row button.planner-color-automatic { height: 22px; padding: 0 10px; border-radius: 999px; font-size: 12px; box-shadow: none; border: 1px dashed hsl(var(--planner-project-hue) 40% 60%); color: var(--text-muted); }
+.planner-project-setting-row button.planner-color-automatic[aria-pressed="true"] { border-style: solid; color: var(--text-normal); outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.planner-color-palette { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 4px 46px; }
+.theme-dark .planner-project-setting-row button.planner-color-button, .theme-dark .planner-project-setting-row button.planner-color-swatch { border-color: hsl(var(--planner-project-hue) 70% 72%); background: hsl(var(--planner-project-hue) 30% 26%); }
+@media (prefers-reduced-motion: reduce) { .planner-project-setting-row button.planner-color-button:hover, .planner-project-setting-row button.planner-color-swatch:hover { transform: none; } }
 
 .planner-project-emoji { font-size: 1.1em; line-height: 1; }
 .planner-emoji-conflicts button { margin: 0 6px 6px 0; }
@@ -416,6 +427,9 @@
 .planner-context-choice.is-selected { border-color: var(--interactive-accent); background: rgba(var(--interactive-accent-rgb), .07); }
 .planner-context-choice:focus-within { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .planner-context-choice input { flex: 0 0 auto; margin: 0; }
+.planner-context-choice.is-unavailable { cursor: not-allowed; }
+.planner-context-choice.is-unavailable strong, .planner-context-choice.is-unavailable .planner-context-detail:not(.planner-context-unavailable) { color: var(--text-faint); }
+.planner-context-unavailable { color: var(--text-muted); font-style: italic; }
 .planner-context-result { padding: 10px 12px; border-radius: 10px; background: var(--background-secondary); }
 .planner-context-result p { margin: 5px 0 0; }
 .planner-context-dialog .planner-dialog-buttons { position: sticky; bottom: 0; background: var(--background-primary); padding: 10px 0 2px; }
