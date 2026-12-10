@@ -3,6 +3,11 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.33
+
+- The activity entry and editing panels, button hover colors, and the selected
+  Day context now use your theme's accent color instead of a fixed violet.
+
 ## New in 0.3.31
 
 - Finish always knows which days a stopped summary update was for, so their
@@ -444,8 +449,8 @@ Marker legend labels preserve authored capitalization; context IDs and the
 ordinary day choice are lowercase. Inline project prefixes display lowercase.
 Settings labels, dialog titles, and tabs retain normal capitalization;
 planner action buttons are lowercase. Project chips retain uppercase codes and
-note text remains intact. Duration values use rounded purple chips. Editing
-buttons are rounded white with black text, subtle purple hover/pressed colors,
+note text remains intact. Duration values use rounded chips in the theme's accent color. Editing
+buttons are rounded white with black text, subtle accent hover/pressed colors,
 and brief interaction transitions that respect reduced motion. Delete
 confirmation starts on its delete button, so Delete then
 Enter confirms; Escape cancels and Undo restores the operation.
@@ -672,7 +677,7 @@ Paste multiple lines to preview and submit a small log at once. An initial
 project activity needs an explicit duration or a preceding time anchor.
 Suggestions match familiar activity labels and project codes.
 
-Use **Edit activity** to open the purple compact-input panel for that row.
+Use **Edit activity** to open the compact-input panel for that row.
 The original row is hidden while editing; **Save changes** updates it in place.
 Enter saves; Escape, Cancel, or the close button discard. Leaving unsaved changes
 offers Save changes, Discard, or Stay. Add below keeps a separate draft.

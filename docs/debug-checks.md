@@ -79,6 +79,7 @@ leftover dialogs and clears only the test journal.
 | Activity editing and selection | `obsidian-first-activities`, `obsidian-compact-edit`, `obsidian-plan-correction`, `obsidian-edit-selection`, `obsidian-date-typing`, `obsidian-interactions` |
 | Project changes | `obsidian-project-transfer`, `obsidian-project-removal` |
 | Project colors | `obsidian-project-colors` |
+| Theme accent colors | `obsidian-theme-colors` |
 | Recovery, concurrency, and startup | `obsidian-checkpoint-recovery`, `obsidian-reliability`, `obsidian-startup-wait`, `obsidian-recovery-history` |
 
 After streak/header changes, also run `obsidian-streaks` for current/best totals,
