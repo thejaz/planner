@@ -191,7 +191,7 @@ ${JSON.stringify(state)}`);
   await page.getByRole('button', { name: 'Create day', exact: true }).click();
   await page.locator('.modal').getByRole('combobox').selectOption(routine.path);
   await page.locator('.modal').getByRole('button', { name: 'Create day', exact: true }).focus(); await page.keyboard.press('Enter');
-  await page.locator('.planner-capture-toggle').waitFor();
+  await page.locator('.planner-row').first().waitFor();
   const routineResult = await page.evaluate(async ({ path, date }) => {
     const c = app.plugins.plugins['thejaz-planner'].controller, d = await c.getDay(date);
     const existing = await c.create(date, '');

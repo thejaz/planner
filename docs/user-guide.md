@@ -3,6 +3,15 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.34
+
+- The closed **add an activity...** box no longer shows above the activities of a
+  day where nothing is checked off or whose source was just pasted.
+- **Replace plan** and other warning buttons look clearly available once they can
+  be used, whatever the theme's error color.
+- Row buttons, minutes, and status labels take their colors from your theme,
+  including dark themes.
+
 ## New in 0.3.33
 
 - The activity entry and editing panels, button hover colors, and the selected
@@ -450,7 +459,7 @@ ordinary day choice are lowercase. Inline project prefixes display lowercase.
 Settings labels, dialog titles, and tabs retain normal capitalization;
 planner action buttons are lowercase. Project chips retain uppercase codes and
 note text remains intact. Duration values use rounded chips in the theme's accent color. Editing
-buttons are rounded white with black text, subtle accent hover/pressed colors,
+buttons are rounded and use the theme's button colors, subtle accent hover/pressed colors,
 and brief interaction transitions that respect reduced motion. Delete
 confirmation starts on its delete button, so Delete then
 Enter confirms; Escape cancels and Undo restores the operation.
@@ -976,7 +985,8 @@ It starts collapsed as **Add an activity…**. Click to open it; the **×** cont
 or **Escape** collapses it without discarding the draft or cursor position.
 A closed draft reads **Continue your activity…**. Successful submission returns
 focus to **Add below** on the saved row. An empty collapsed invitation is hidden
-when that row already offers Add below; empty sections still show an invitation.
+when that row already offers Add below, and in a section that has activities;
+empty sections still show an invitation.
 Add below and logging/planning
 commands open and focus the editor directly. Opening/closing respects reduced
 motion settings, and hidden controls are skipped by keyboard navigation.

@@ -243,7 +243,8 @@ export class PlannerView extends ItemView {
         this.selected = Math.min(this.selected, day.entries.length - 1);
         this.clearRowSelection();
       }
-      if (this.selected < 0 && day && this.selectionDate !== this.date) this.selected = day.entries.map(e => e.checked).lastIndexOf(true);
+      // Rows that return after the source was briefly saved without any are a fresh start too (0.3.34).
+      if (this.selected < 0 && day && (this.selectionDate !== this.date || !this.day?.entries.length)) this.selected = day.entries.map(e => e.checked).lastIndexOf(true);
       if (day) this.selectionDate = this.date;
       this.day = day; this.draw();
       this.contentEl.scrollTop = scroll;
@@ -1372,7 +1373,8 @@ export class PlannerView extends ItemView {
   private focusCaptureInvitation(): void {
     const toggle = this.contentEl.querySelector<HTMLButtonElement>('.planner-capture-toggle');
     if (toggle?.getClientRects().length) toggle.focus();
-    else this.contentEl.querySelector<HTMLButtonElement>('.planner-row.is-current .planner-add-below')?.focus();
+    else (this.contentEl.querySelector<HTMLButtonElement>('.planner-row.is-current .planner-add-below')
+      ?? this.contentEl.querySelector<HTMLButtonElement>('.planner-section:has(> .planner-capture) > .planner-section-add'))?.focus();
   }
   async capture(mode: 'log' | 'plan'): Promise<void> {
     if (this.activityEditor) { await this.leaveActivityEditor(() => this.capture(mode)); return; }

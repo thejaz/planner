@@ -76,10 +76,10 @@ leftover dialogs and clears only the test journal.
 | Settings, help, and focus | `obsidian-settings-section-tooltips`, `obsidian-settings-feedback`, `obsidian-apply-hints`, `obsidian-emoji-field` |
 | Reports and responsive columns | `obsidian-project-ranking`, `obsidian-review-shares`, `obsidian-review-ranges`, `obsidian-unassigned` |
 | Contexts and marker rules | `obsidian-context-picker`, `obsidian-combination-rules` |
-| Activity editing and selection | `obsidian-first-activities`, `obsidian-compact-edit`, `obsidian-plan-correction`, `obsidian-edit-selection`, `obsidian-date-typing`, `obsidian-interactions` |
+| Activity editing and selection | `obsidian-entry-box`, `obsidian-first-activities`, `obsidian-compact-edit`, `obsidian-plan-correction`, `obsidian-edit-selection`, `obsidian-date-typing`, `obsidian-interactions` |
 | Project changes | `obsidian-project-transfer`, `obsidian-project-removal` |
 | Project colors | `obsidian-project-colors` |
-| Theme accent colors | `obsidian-theme-colors` |
+| Theme colors | `obsidian-theme-colors`, `obsidian-theme-buttons` |
 | Recovery, concurrency, and startup | `obsidian-checkpoint-recovery`, `obsidian-reliability`, `obsidian-startup-wait`, `obsidian-recovery-history` |
 
 After streak/header changes, also run `obsidian-streaks` for current/best totals,
