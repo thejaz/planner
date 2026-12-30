@@ -73,8 +73,8 @@ leftover dialogs and clears only the test journal.
 
 | Area | Helpers |
 | --- | --- |
-| Settings, help, and focus | `obsidian-settings-section-tooltips`, `obsidian-settings-feedback`, `obsidian-apply-hints`, `obsidian-emoji-field` |
-| Reports and responsive columns | `obsidian-project-ranking`, `obsidian-review-shares`, `obsidian-review-ranges`, `obsidian-unassigned` |
+| Settings, help, and focus | `obsidian-settings-section-tooltips`, `obsidian-settings-boxes`, `obsidian-group-spacing`, `obsidian-settings-feedback`, `obsidian-apply-hints`, `obsidian-emoji-field` |
+| Reports and responsive columns | `obsidian-project-ranking`, `obsidian-report-groups`, `obsidian-review-shares`, `obsidian-review-ranges`, `obsidian-unassigned` |
 | Contexts and marker rules | `obsidian-context-picker`, `obsidian-combination-rules` |
 | Activity editing and selection | `obsidian-entry-box`, `obsidian-first-activities`, `obsidian-compact-edit`, `obsidian-plan-correction`, `obsidian-edit-selection`, `obsidian-date-typing`, `obsidian-interactions` |
 | Project changes | `obsidian-project-transfer`, `obsidian-project-removal` |

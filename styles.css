@@ -269,6 +269,15 @@
 .planner-activity-editor textarea { resize: vertical; }
 
 .planner-group-totals { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+/* Hovering a group outlines its projects; clicking it grays out the others (0.3.35). */
+.planner button.planner-group-total, .planner button.planner-group-total:hover { height: auto; min-height: 0; margin: -3px -8px; padding: 3px 8px; border: 0; border-radius: 8px; box-shadow: none; background: transparent; color: inherit; font-family: inherit; font-weight: inherit; line-height: inherit; text-align: start; white-space: normal; cursor: pointer; }
+.planner button.planner-group-total:hover { background: color-mix(in srgb, var(--interactive-accent) 9%, transparent); }
+.planner button.planner-group-total[aria-pressed="true"] { background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 55%, transparent); }
+.planner button.planner-group-total:focus-visible { outline: 2px solid var(--interactive-accent); }
+.planner-ranked-projects > .planner-project-chip { transition: opacity .15s ease, filter .15s ease; }
+.planner .planner-ranked-projects > .planner-project-chip.is-in-group { outline: 2px solid var(--planner-chip-color); outline-offset: -2px; }
+.planner .planner-ranked-projects > .planner-project-chip.is-outside-group:not(:hover):not(:focus-visible) { opacity: .35; filter: grayscale(1); }
+@media (prefers-reduced-motion: reduce) { .planner-ranked-projects > .planner-project-chip { transition: none; } }
 .planner-group-total { display: flex; align-items: baseline; gap: 8px; font-size: 1em; min-width: 0; max-width: 100%; }
 .planner-group-total strong { font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
 .planner-group-total span { font-variant-numeric: tabular-nums; flex-shrink: 0; }
@@ -280,7 +289,7 @@
 .planner-dialog pre, .planner-dialog code, .planner-settings input, .planner-settings textarea,
 .planner-diff-added, .planner-diff-removed { text-transform: none; }
 .planner { --planner-soft-accent: color-mix(in srgb, var(--interactive-accent) 15%, var(--background-primary)); --planner-accent-ink: color-mix(in srgb, var(--interactive-accent) 28%, var(--text-normal)); }
-.planner button:not(.planner-project-chip):not([role=tab]):not(.planner-view-option), .planner-dialog button { text-transform: lowercase; }
+.planner button:not(.planner-project-chip):not([role=tab]):not(.planner-view-option):not(.planner-group-total), .planner-dialog button { text-transform: lowercase; }
 .planner .planner-row-actions button {
   background: var(--interactive-normal); color: var(--text-normal); border-radius: 999px; border: 1px solid var(--background-modifier-border); box-shadow: none; cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 80ms ease;
@@ -314,25 +323,37 @@
 .planner-weekend-option { display: inline-flex; align-items: center; gap: 3px; font-size: var(--font-ui-smaller); }
 .planner-review-settings .setting-item-control { flex-wrap: wrap; }
 .planner-settings .planner-settings-intro { margin: 0 0 8px; color: var(--text-muted); line-height: 1.5; font-size: var(--font-ui-small); }
-.planner-settings-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 0 16px; }
+.planner-settings-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 0 24px; }
 .planner-settings-nav a { font-size: var(--font-ui-small); }
-.planner-settings-section { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 16px; margin-bottom: 16px; scroll-margin-top: 12px; container-type: inline-size; }
-.planner-settings-section > .setting-item-heading { display: block; margin: 0 0 12px; padding: 0; border-top: 0; }
-.planner-settings-section > .setting-item-heading + .setting-item, .planner-settings-section > .setting-item-heading + .planner-settings-intro + .setting-item { border-top: 0; }
-.planner-settings-section .setting-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 42%); align-items: center; padding: 12px 0; gap: 16px; }
-.planner-settings-section > .setting-item:first-of-type, .planner-settings-section > div > .setting-item:first-child { border-top: 0; }
+/* Each section matches Obsidian's own setting groups: a heading, then one box with thin lines between settings (0.3.35).
+   Obsidian versions without the --setting-items variables get a plain outlined box. */
+.planner-settings { --planner-setting-x: var(--setting-items-padding-x, 16px); --planner-setting-y: var(--setting-items-padding-y, 12px); }
+.planner-settings > :is(p, nav, section) { width: 100%; max-width: var(--setting-group-max-width, none); margin-inline: auto; }
+.planner-settings-section { margin-bottom: 24px; scroll-margin-top: 12px; container-type: inline-size; }
+.planner-settings-section > .setting-item-heading { display: block; margin: 0 var(--planner-setting-x) 10px; padding: 0; border: 0; background: none; }
+.planner-settings-section > .planner-settings-intro { padding-inline: var(--planner-setting-x); }
+.planner-settings-box { background: var(--setting-items-background, transparent); border: var(--setting-items-border-width, 1px) solid var(--setting-items-border-color, var(--background-modifier-border)); border-radius: var(--setting-items-radius, 8px); }
+.planner-settings-box .setting-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 42%); align-items: center; margin: 0; padding: var(--planner-setting-y) var(--planner-setting-x); gap: 16px; border: 0; border-radius: 0; background: none; }
+.planner-settings-box .setting-item::before { content: ""; position: absolute; top: -1px; left: var(--planner-setting-x); right: var(--planner-setting-x); border-top: var(--setting-items-divider-width, 1px) solid var(--setting-items-divider-color, var(--background-modifier-border)); }
+.planner-settings-box > .setting-item:first-child::before, .planner-entry-defaults > .setting-item:first-child::before, .planner-entry-defaults > .setting-item:last-child::before,
+.planner-marker-settings > .planner-error + .setting-item::before, .planner-group-list > .setting-item::before { content: none; }
+.planner-settings-box > .planner-project-settings { padding: var(--planner-setting-y) var(--planner-setting-x); }
+.planner-settings-box > .planner-settings-status, .planner-entry-settings > .planner-settings-status, .planner-marker-settings > .planner-error:not(:empty) { margin: 0; padding: 0 var(--planner-setting-x) var(--planner-setting-y); }
+.planner-marker-settings > .planner-error:not(:empty) { padding-top: var(--planner-setting-y); }
 .planner-settings-section .setting-item-info { min-width: 0; margin: 0; }
 .planner-settings-section .setting-item.planner-setting-plain { grid-template-columns: minmax(0, 1fr); }
 .planner-settings-section .setting-item-control { min-width: 0; flex-wrap: wrap; gap: 8px; }
 .planner-settings-section .setting-item-control > input { min-width: 0; max-width: 100%; }
 .planner-settings-section .setting-item-control > input:only-child { width: 100%; }
-.planner-entry-defaults > .setting-item:last-child { display: flex; justify-content: flex-end; padding-top: 4px; }
+.planner-settings-box .planner-entry-defaults > .setting-item:last-child { display: flex; justify-content: flex-end; padding-top: 0; }
 .planner-entry-defaults > .setting-item:last-child .setting-item-info { display: none; }
 .planner-entry-defaults > .setting-item:last-child .setting-item-control { flex: 1; }
 .planner-settings-status { min-height: 1.2em; margin: 6px 0; font-size: var(--font-ui-small); color: var(--text-muted); }
 .planner-settings-status:empty { display: none; }
 .planner-settings .planner-weekend-option { display: inline-flex; align-items: center; gap: 5px; }
 .planner-settings .planner-weekend-option > input[type="checkbox"] { position: static; width: 14px; height: 14px; margin: 0; flex: none; appearance: auto; accent-color: var(--interactive-accent); }
+/* These are the system's own checkboxes; Obsidian's drawn check mark would land at the row's edge. */
+.planner-settings .planner-weekend-option > input[type="checkbox"]::after { content: none; }
 .planner-settings-section .planner-weekend-setting { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .planner-settings-section .planner-weekend-days { display: grid; grid-template-columns: repeat(7, max-content); justify-content: start; gap: 10px 14px; }
 .planner-weekend-days .planner-weekend-option { white-space: nowrap; }
@@ -353,6 +374,8 @@
   .planner-settings-section .planner-project-setting-actions { grid-column: 2 / -1; }
 }
 .planner-project-settings { margin: 0; }
+.planner-project-settings > .planner-error:not(:empty) { margin-top: 10px; }
+.planner-project-settings > .planner-review-settings { margin-bottom: 0; }
 .planner-project-tools, .planner-project-add-form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .planner-project-tools > input { flex: 1; min-width: 120px; }
 .planner-project-add-form input { width: 120px; }
@@ -368,7 +391,7 @@
 .planner-settings-section .planner-group-list .setting-item-control { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; width: 100%; }
 .planner-settings-section .planner-group-list .setting-item-control input { width: 100%; }
 .planner-project-setting-row { display: grid; grid-template-columns: 38px minmax(60px, 1fr) minmax(110px, 180px) auto; gap: 12px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--background-modifier-border); }
-.planner-project-setting-row button { color: var(--text-normal); background: var(--background-primary); }
+.planner-project-setting-row button { color: var(--text-normal); background: var(--interactive-normal); }
 .planner-project-setting-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .planner-project-setting-name strong { overflow: hidden; text-overflow: ellipsis; }
 .planner .planner-project-setting-row button.planner-color-button, .planner-project-setting-row button.planner-color-button, .planner-project-setting-row button.planner-color-swatch { flex: 0 0 auto; width: 18px; height: 18px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid hsl(var(--planner-project-hue) 55% 45%); background: hsl(var(--planner-project-hue) 65% 88%); box-shadow: none; cursor: pointer; }

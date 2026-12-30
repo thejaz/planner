@@ -3,6 +3,14 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.35
+
+- **See a group's projects.** In Report, hover over a group to outline its
+  projects. Click it to gray out all the others; click again or press **Escape**
+  to show all. Ranks, totals, and shares do not change.
+- Planner's settings page matches Obsidian's own settings pages, with one box
+  per section in your theme's colors.
+
 ## New in 0.3.34
 
 - The closed **add an activity...** box no longer shows above the activities of a

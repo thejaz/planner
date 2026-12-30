@@ -123,7 +123,7 @@ class PlannerSettings extends PluginSettingTab {
       if (description) root.createEl('p', { text: description, cls: 'planner-settings-intro' });
       const link = nav.createEl('a', { text: title, href: `#planner-settings-${id}` });
       link.onclick = event => { event.preventDefault(); heading.scrollIntoView({ block: 'start' }); heading.focus({ preventScroll: true }); };
-      return root;
+      return root.createDiv({ cls: 'planner-settings-box' });
     };
     const general = section('daily', 'Daily setup', 'Saved automatically.');
     const saved = general.createEl('p', { cls: 'planner-settings-status', attr: { role: 'status', 'aria-live': 'polite' } });

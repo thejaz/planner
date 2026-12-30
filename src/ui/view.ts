@@ -27,7 +27,7 @@ import { ROW_SHORTCUTS, shortcutFor } from './shortcuts';
 import type { RowAction, ShortcutAction } from './shortcuts';
 import { projectLabelParts } from '../core/projects';
 import { PLUGIN_ICON, PLUGIN_NAME } from '../branding';
-import { formatShare, groupTotals, markerCounts, parseMarkerCriteria, workShareTotal } from '../core/review-extras';
+import { formatShare, groupTotals, markerCounts, normalizeGroups, parseMarkerCriteria, workShareTotal } from '../core/review-extras';
 import { CANONICAL_LEGEND, rowMarkers } from '../core/marker-rules';
 import { message, uiText } from './text';
 import { openChoiceMenu } from './choice-menu';
@@ -286,7 +286,7 @@ export class PlannerView extends ItemView {
     const share = parent.createEl('small', { text: text === '—' ? text : `(${text})`, cls: 'planner-share', attr: { 'aria-label': text === '—' ? 'Percentage unavailable: no reliable total.' : `${text} of ${basis}` } });
     if (text === '—') share.title = 'No reliable total for this percentage.';
   }
-  private projectChip(parent: HTMLElement, code: string, minutes: number, total?: number | null, rank?: number, best = false): void {
+  private projectChip(parent: HTMLElement, code: string, minutes: number, total?: number | null, rank?: number, best = false): HTMLElement {
     const chip = parent.createEl('button', { cls: `planner-project-chip${minutes ? '' : ' is-zero'}`, attr: { type: 'button' } });
     chip.onclick = () => this.manageProject(code);
     this.colorProject(chip, code);
@@ -301,6 +301,7 @@ export class PlannerView extends ItemView {
       chip.createSpan({ text: '🏆', cls: 'planner-project-record', attr: { 'aria-label': `New ${code} record` } });
       chip.title = `New ${code} record: the best ${code} day so far`;
     }
+    return chip;
   }
   manageProject(code = this.controller.projectCodes()[0] ?? ''): void {
     if (this.whenEditorClosed(() => this.manageProject(code))) return;
@@ -474,7 +475,7 @@ export class PlannerView extends ItemView {
   switchMode(mode: 'day' | 'review'): void {
     if (this.activityEditor) { void this.leaveActivityEditor(() => this.switchMode(mode)); return; }
     this.scrollPositions[this.mode] = this.contentEl.scrollTop;
-    this.mode = mode; this.draw();
+    this.mode = mode; this.shownGroup = ''; this.draw();
     this.contentEl.scrollTop = this.scrollPositions[mode];
     this.app.workspace.requestSaveLayout();
   }
@@ -1496,6 +1497,9 @@ export class PlannerView extends ItemView {
   }
   /** Whether this pane has taken the last chosen Report range from settings yet. */
   private rangeRestored = false;
+  /** The group whose projects the Report singles out until it is cleared; never saved (0.3.35). */
+  private shownGroup = '';
+  private clearShownGroup: () => boolean = () => false;
   /** Remembers the Report range for the next time the planner opens (0.3.19). */
   private rememberRange(): void {
     const range = this.preset === 'custom' ? { preset: 'custom', start: this.rangeStart, end: this.rangeEnd } : { preset: this.preset };
@@ -1550,19 +1554,43 @@ export class PlannerView extends ItemView {
     const workTotal = workShareTotal(result, this.project);
     const grouped = groupTotals(this.controller.settings.projectGroups, registeredProjects, this.project, this.controller.projectCodes())
       .sort((a, b) => b.minutes - a.minutes);
+    const rankedCodes = Object.keys(registeredProjects).sort((a, b) => result.projects[b]! - result.projects[a]!)
+      .filter(code => !this.project || this.project === code);
+    // A group shows its projects when some are listed; Unassigned is no group, and one filtered project needs no help.
+    const members = new Map(this.project ? [] : normalizeGroups(this.controller.settings.projectGroups)
+      .map(group => [group.name, new Set(group.projects)] as const).filter(([, codes]) => rankedCodes.some(code => codes.has(code))));
+    if (!members.has(this.shownGroup)) this.shownGroup = '';
+    const groupButtons = new Map<string, HTMLElement>(), chips = new Map<string, HTMLElement>();
+    const paintGroups = (pointed = '') => {
+      const shown = members.get(this.shownGroup), hovered = members.get(pointed);
+      for (const [name, button] of groupButtons) button.setAttribute('aria-pressed', String(name === this.shownGroup));
+      for (const [code, chip] of chips) {
+        chip.toggleClass('is-in-group', !!hovered?.has(code));
+        chip.toggleClass('is-outside-group', !!shown && !shown.has(code));
+      }
+    };
+    this.clearShownGroup = () => { if (!this.shownGroup) return false; this.shownGroup = ''; paintGroups(); return true; };
     if (grouped.length) {
       const groups = parent.createDiv({ cls: 'planner-review-section planner-group-totals', attr: { 'aria-label': 'Project group totals' } });
       for (const group of grouped) {
-        const item = groups.createDiv({ cls: 'planner-group-total' });
+        const item = members.has(group.name)
+          ? groups.createEl('button', { cls: 'planner-group-total', attr: { type: 'button', title: `Click to gray out projects outside ${group.name}; click again or press Escape to show all.` } })
+          : groups.createDiv({ cls: 'planner-group-total' });
+        if (members.has(group.name)) {
+          groupButtons.set(group.name, item);
+          item.dataset.plannerKey = `group-${group.name}`;
+          item.addEventListener('click', () => { this.shownGroup = this.shownGroup === group.name ? '' : group.name; paintGroups(group.name); });
+          for (const type of ['pointerenter', 'focus']) item.addEventListener(type, () => paintGroups(group.name));
+          for (const type of ['pointerleave', 'blur']) item.addEventListener(type, () => paintGroups());
+        }
         item.createEl('strong', { text: group.name });
         item.createSpan({ text: displayMinutes(group.minutes) });
         this.share(item, group.minutes, workTotal, 'selected work');
       }
     }
     const totals = parent.createDiv({ cls: 'planner-review-section planner-project-totals planner-ranked-projects', attr: { 'aria-label': 'Project totals' } });
-    const rankedCodes = Object.keys(registeredProjects).sort((a, b) => result.projects[b]! - result.projects[a]!)
-      .filter(code => !this.project || this.project === code);
-    rankedCodes.forEach((code, index) => this.projectChip(totals, code, result.projects[code]!, workTotal, index + 1));
+    rankedCodes.forEach((code, index) => chips.set(code, this.projectChip(totals, code, result.projects[code]!, workTotal, index + 1)));
+    paintGroups();
     if (this.controller.settings.showMarkerCounts) {
       // One criteria note serves every summary; without it there are no markers to count.
       const criteria = this.controller.criteria() ?? parseMarkerCriteria('', 'thejaz-criteria.md'), path = this.controller.criteriaPath();
@@ -1739,6 +1767,7 @@ export class PlannerView extends ItemView {
       return;
     }
     if (typing) return;
+    if (event.key === 'Escape' && this.mode === 'review' && this.clearShownGroup()) { event.preventDefault(); return; }
     const onRow = target.classList.contains('planner-row') && !!this.day;
     const shortcut = shortcutFor(event, { onRow, activity: this.mode === 'day' && !!this.day?.entries.length });
     if (!shortcut) return;
