@@ -92,6 +92,7 @@ A name no earlier day has used carries a small **new** tag.
 
 | Key | Action |
 | --- | --- |
+| Left / Right | Previous or next day |
 | Up / Down, Shift + Up / Down | Select an activity, or extend the selection |
 | `A` / `E` / Space | Add below, edit, toggle completion |
 | `S` / `R` / `M` | Shift, correct, or combine the selected activities |

@@ -109,6 +109,17 @@ export function footerPatches(day: Day, compact = false, order: string[] = DEFAU
   }
   return changes.filter(p => p.before !== p.after);
 }
+/** Projects whose total line says 0 and that earned nothing, so removing the line loses nothing (0.3.37). */
+export function zeroTotalCodes(day: Day): string[] {
+  if (day.recordedOnly || day.legacy || day.diagnostics.some(d => d.blocks)) return [];
+  const totals = calculate(day);
+  if (!totals.complete) return [];
+  return [...new Set(day.footers.map(f => f.code))].filter(code => code !== 'SUM' && day.recorded[code] === 0 && !totals.projects[code]);
+}
+export function removeZeroTotals(day: Day): Change {
+  const codes = new Set(zeroTotalCodes(day));
+  return changeOf(day, day.footers.filter(f => codes.has(f.code)).map(f => linePatch(day, f.line, '', true)), 'Remove 0m projects');
+}
 function entryText(checked: boolean, time: string, duration: string, label: string): string {
   if (!time.trim() && duration === '?' && label.trim() === '?') return `- [${checked ? 'x' : ' '}] ?`;
   const unknown = time.trim() === '?';

@@ -10,7 +10,7 @@
  * - row: only when an activity row itself has focus, so buttons keep Enter/Space
  *   and text-like keys.
  */
-export type ShortcutAction = 'previous' | 'next' | 'extend-previous' | 'extend-next' | 'edit' | 'toggle' | 'delete'
+export type ShortcutAction = 'previous-day' | 'next-day' | 'previous' | 'next' | 'extend-previous' | 'extend-next' | 'edit' | 'toggle' | 'delete'
   | 'add-below' | 'shift' | 'correct' | 'combine' | 'duplicate' | 'move-up' | 'move-down'
   | 'open-source' | 'toggle-view' | 'day-context' | 'settings' | 'help' | 'undo' | 'redo';
 interface Shortcut {
@@ -26,6 +26,10 @@ export const ROW_SHORTCUTS = { 'add-below': 'a', edit: 'e', shift: 's', correct:
 export type RowAction = keyof typeof ROW_SHORTCUTS;
 
 export const SHORTCUTS: Shortcut[] = [
+  { action: 'previous-day', scope: 'planner', section: 'Move around', keys: 'Left / Right', description: 'Previous or next day in Activity view',
+    matches: e => bare(e) && !e.shiftKey && e.key === 'ArrowLeft' },
+  { action: 'next-day', scope: 'planner', section: 'Move around', keys: 'Right', description: 'Next day in Activity view',
+    matches: e => bare(e) && !e.shiftKey && e.key === 'ArrowRight' },
   { action: 'day-context', scope: 'planner', section: 'Move around', keys: 'C', description: 'Set day context in Activity view', matches: e => letter(e, 'c') },
   { action: 'previous', scope: 'activity', section: 'Move around', keys: 'Up', description: 'Previous activity; from another control, jump to the list',
     matches: e => bare(e) && !e.shiftKey && e.key === 'ArrowUp' },
@@ -58,8 +62,8 @@ export const SHORTCUTS: Shortcut[] = [
   { action: 'redo', scope: 'planner', section: 'Undo', keys: 'Ctrl + Shift + Z', description: 'Redo',
     matches: e => command(e) && !e.altKey && ((e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key.toLowerCase() === 'y')) }
 ];
-/** Help rows: the extension shortcut is listed once, under its first entry. */
-export const SHORTCUT_HELP = SHORTCUTS.filter(s => s.action !== 'extend-next');
+/** Help rows: a pair of shortcuts is listed once, under its first entry. */
+export const SHORTCUT_HELP = SHORTCUTS.filter(s => s.action !== 'extend-next' && s.action !== 'next-day');
 
 /** The shortcut for a key event, given where focus is. */
 export function shortcutFor(event: KeyboardEvent, where: { onRow: boolean; activity: boolean }): Shortcut | undefined {

@@ -3,6 +3,21 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.37
+
+- **A calendar that fits.** Date fields open Planner's own calendar in your theme's
+  colors. Days with a plan have a dot. Arrow keys move by day and week, **Page Up**
+  and **Page Down** by month (with **Shift**, by year), **Enter** chooses, and
+  **Escape** closes. Select the month name to choose another month.
+- **Jalali calendar.** Turn it on in Settings > Daily setup to show, pick, and type
+  dates in the Jalali calendar. Type day, month, and year, such as `12.5.05` for
+  12 Mordad 1405; `1405/5/12`, `12 mordad 05`, and `12.5` for this year also work.
+  Notes, file names, and titles keep their Gregorian dates.
+- **Left** and **Right** go to the previous and next day in Activity view.
+- **Remove 0m projects**, below the day's totals, removes project lines that say 0.
+  It appears only when there are some. A project returns when it earns credit.
+- Help explains `now` and `fill`.
+
 ## New in 0.3.36
 
 - Adding a project code that already exists is refused, instead of saying "Saved."
@@ -838,6 +853,7 @@ day without replacing it. Older historical formats remain read-only in Planner.
 
 | Key, while Planner has focus | Action |
 | --- | --- |
+| Left / Right | Previous or next day in Activity view |
 | Up / Down | Select an activity; from elsewhere in Planner, jump to the activity list |
 | Shift + Up / Down | Extend or shrink the activity range |
 | `A` | Add below the current activity |

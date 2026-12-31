@@ -22,5 +22,8 @@ describe('single-key activity actions', () => {
     expect(shortcutFor(event(' '), where)?.action).toBe('toggle');
     expect(shortcutFor(event('ArrowUp'), where)?.action).toBe('previous');
     expect(shortcutFor(event('ArrowDown'), where)?.action).toBe('next');
+    expect(shortcutFor(event('ArrowLeft'), where)?.action).toBe('previous-day');
+    expect(shortcutFor(event('ArrowRight'), { onRow: false, activity: false })?.action).toBe('next-day');
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey']) expect(shortcutFor(event('ArrowLeft', { [modifier]: true }), where)).toBeUndefined();
   });
 });

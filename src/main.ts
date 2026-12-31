@@ -45,6 +45,7 @@ export default class PlannerPlugin extends Plugin {
       ['correct-plans', 'Correct selected plans', v => v.correct()],
       ['combine', 'Combine selected activities', v => v.combine()],
       ['reconcile-day', 'Reconcile daily totals', v => v.reconcile()],
+      ['remove-zero-totals', 'Remove 0m projects from the day', v => v.removeZeroTotals()],
       ['source', 'Open selected source line', v => v.openSource()],
       ['day', 'Open Activity view', v => v.switchMode('day')],
       ['review', 'Open Report view', v => v.switchMode('review')],
@@ -185,6 +186,8 @@ class PlannerSettings extends PluginSettingTab {
     refresh();
     new Setting(general).setName('Routines folder').setDesc('Folder containing your Markdown plan templates.')
       .addText(text => { text.setValue(settings.routinesFolder); commitOnChange(text.inputEl, value => saveGeneral({ routinesFolder: value })); text.inputEl.setAttribute('aria-label', 'Routines folder'); });
+    new Setting(general).setName('Jalali calendar').setDesc('Show, pick, and type dates in the Jalali calendar, such as 12.5.05 for 12 Mordad 1405. Notes keep their Gregorian dates.')
+      .addToggle(toggle => { toggle.setValue(settings.jalaliDates).onChange(value => saveGeneral({ jalaliDates: value })); toggle.toggleEl.setAttribute('aria-label', 'Jalali calendar'); });
     new Setting(general).setName('Time zone').setDesc(`Used by Today and “now.” This computer uses ${systemTimeZone()}.`)
       .addDropdown(dropdown => {
         for (const choice of timeZoneChoices(settings.timezone, systemTimeZone())) dropdown.addOption(choice.value, choice.label);

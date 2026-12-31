@@ -216,8 +216,8 @@ ${JSON.stringify(state)}`);
     assert((await page.locator('.planner-review-total').innerText()).includes('known days'));
     assert((await page.locator('.planner main').innerText()).includes('unknown days are excluded'));
   }
-  await page.getByLabel('Review start date').fill('1901-01-01'); await page.getByLabel('Review start date').dispatchEvent('change');
-  await page.getByLabel('Review end date').fill('1901-01-02'); await page.getByLabel('Review end date').dispatchEvent('change');
+  await page.getByRole('textbox', { name: 'Review start date', exact: true }).fill('1901-01-01'); await page.getByRole('textbox', { name: 'Review start date', exact: true }).dispatchEvent('change');
+  await page.getByRole('textbox', { name: 'Review end date', exact: true }).fill('1901-01-02'); await page.getByRole('textbox', { name: 'Review end date', exact: true }).dispatchEvent('change');
   assert((await page.locator('.planner-review-total').innerText()).includes('0/2 known days'));
   assert.deepEqual(await page.locator('.planner-review-table tbody tr td:nth-child(2)').allTextContents(), ['?', '?']);
   check('All review presets render, label denominators, and preserve missing days as unknown');

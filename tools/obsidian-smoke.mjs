@@ -97,7 +97,10 @@ try {
   await settled();
   checks.push('Keyboard undo restores source');
   await page.locator('.planner-row').nth(1).focus();
+  // Opening a note ends by bringing its tab forward; returning to the planner before that would lose.
+  await page.evaluate(() => { const c = app.plugins.plugins['thejaz-planner'].controller, open = c.openSource; c.openSource = (...args) => { delete c.openSource; return window.plannerOpening = open.apply(c, args); }; });
   await page.locator('.planner-row').nth(1).press('Control+Shift+O');
+  await page.waitForFunction(() => window.plannerOpening); await page.evaluate(() => window.plannerOpening);
   assert.equal(await page.evaluate(() => app.workspace.getActiveFile()?.path), `${date}.md`);
   assert.equal(await page.evaluate(() => app.workspace.getLeavesOfType('thejaz-planner').length), 1);
   await page.evaluate(async () => { await app.plugins.plugins['thejaz-planner'].open(); });
@@ -106,10 +109,10 @@ try {
   await page.getByRole('button', { name: 'Report', exact: true }).click();
   // The view keeps its project filter between runs; start from all projects.
   await page.getByLabel('Project filter', { exact: true }).selectOption('');
-  await page.getByLabel('Review start date').fill(date);
-  await page.getByLabel('Review start date').dispatchEvent('change');
-  await page.getByLabel('Review end date').fill(date);
-  await page.getByLabel('Review end date').dispatchEvent('change');
+  await page.getByRole('textbox', { name: 'Review start date', exact: true }).fill(date);
+  await page.getByRole('textbox', { name: 'Review start date', exact: true }).dispatchEvent('change');
+  await page.getByRole('textbox', { name: 'Review end date', exact: true }).fill(date);
+  await page.getByRole('textbox', { name: 'Review end date', exact: true }).dispatchEvent('change');
   assert((await page.locator('.planner-review-total').innerText()).includes('1h 00m'));
   await page.getByLabel('Project filter', { exact: true }).selectOption('CHP');
   assert((await page.locator('.planner-review-total').innerText()).includes('0h 35m'));

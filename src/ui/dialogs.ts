@@ -471,6 +471,9 @@ export class ReplacePlanDialog extends PlannerModal {
 const ENTRY_SYNTAX: [string, string][] = [
   ['14:30 30 prj', 'Ended at 14:30 after 30 minutes; saved as 14:30 (30) : prj'],
   ['prj', 'The default block after the previous end time'], ['50 prj', 'Advance 50 minutes'],
+  ['now prj', 'End now; credit the minutes since the previous end time'],
+  ['fill prj', 'Fill the gap: end when the next activity starts'],
+  ['; fill water bottles', 'A leading semicolon keeps now, fill, or a number in the name'],
   ['14:30 or 30', 'End time or duration alone uses the name activity'],
   ['Tab', 'Complete a matching configured activity name; otherwise move between controls'],
   ['1h30 prj', 'Hours and minutes (1h, 1h 30m, 90m), saved as minutes'],

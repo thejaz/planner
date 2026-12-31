@@ -83,8 +83,10 @@ export interface Settings extends EntryDefaults {
   activityHelperDefaultsVersion?: number;
   /** Note checks the owner chose to ignore, by row fingerprint (see core/ignored-checks). */
   ignoredChecks: string[];
+  /** Show, pick, and type dates in the Jalali calendar; notes stay Gregorian (0.3.37). */
+  jalaliDates: boolean;
 }
-export type GeneralSettings = Partial<Pick<Settings, 'autoUpdate' | 'summaryPath' | 'routinesFolder' | 'timezone' | 'dailyName' | 'activityHelpers'>>;
+export type GeneralSettings = Partial<Pick<Settings, 'autoUpdate' | 'summaryPath' | 'routinesFolder' | 'timezone' | 'dailyName' | 'activityHelpers' | 'jalaliDates'>>;
 type ReviewPreferences = Partial<Pick<Settings, 'projectGroups' | 'weekendDays' | 'showMarkerCounts' | 'projectColors' | 'reportRange'>>;
 export type { ReportRange } from './core/report-range';
 /** The two alternating recovery snapshots in the plugin folder. */
@@ -96,7 +98,7 @@ const DEFAULTS: Settings = {
   summaryPath: 'thejaz-summary-now.md', routinesFolder: 'THEJAZ', lastRoutine: '', dailyName: DATE_ONLY, dailyNamesUsed: [],
   timezone: systemTimeZone(), autoUpdate: true, projectCodes: [], projectEmojis: {}, projectColors: {}, reportRange: { preset: 'period' },
   projectGroups: [], weekendDays: [5], showMarkerCounts: true,
-  activityHelpers: [...DEFAULT_ACTIVITY_HELPERS], ignoredChecks: []
+  activityHelpers: [...DEFAULT_ACTIVITY_HELPERS], ignoredChecks: [], jalaliDates: false
 };
 export class Controller {
   readonly days = new IndexedDays();
@@ -378,6 +380,7 @@ export class Controller {
     this.settings.projectEmojis = normalizedEmojis(this.settings.projectEmojis);
     this.settings.projectColors = normalizedColors(this.settings.projectColors);
     this.settings.reportRange = normalizedRange(this.settings.reportRange);
+    this.settings.jalaliDates = this.settings.jalaliDates === true;
     this.settings.projectGroups = normalizeGroups(this.settings.projectGroups);
     this.settings.weekendDays = normalizeWeekends(this.settings.weekendDays);
     // Criteria now come from thejaz-criteria.md; the old marker source setting is dropped.
