@@ -39,7 +39,7 @@ try {
   await c.undo(); ok(c.settings.projectEmojis.THZ===random && await c.port.read(current)===before && await c.port.read(old)===oldBefore,'Emoji Undo restores Settings and both summary files exactly');
   await c.redo(); ok(c.settings.projectEmojis.THZ==='🚗','Emoji Redo restores shared assignment');
   await c.createProject('EMJ','👩🏽‍💻'); ok(c.settings.projectEmojis.EMJ==='👩🏽‍💻' && (await c.port.read(current)).includes('👩🏽‍💻 EMJ = 0'),'Creation accepts a joined emoji');
-  await c.createProject('EMJ'); ok(c.settings.projectEmojis.EMJ==='👩🏽‍💻','Re-adding without an emoji preserves the existing assignment');
+  let refused=0;for(const emoji of [undefined,'🚗'])try{await c.createProject('emj',emoji);}catch{refused++;}ok(refused===2 && c.settings.projectEmojis.EMJ==='👩🏽‍💻' && (await c.port.read(current)).includes('👩🏽‍💻 EMJ = 0'),'Re-adding a code is refused and preserves its emoji');
   let rejected=false;try{await c.setProjectEmoji('EMJ','😀😀');}catch{rejected=true;}ok(rejected && c.settings.projectEmojis.EMJ==='👩🏽‍💻','Invalid multi-emoji input leaves assignment and source intact');
   const manual=(await c.port.read(current)).replace('🚗 CAR = 60','🇮🇷 CAR = 60');await store(current,manual);await settle();
   ok(c.emojiConflicts().some(x=>x.code==='CAR'&&x.emoji==='🇮🇷') && await c.port.read(current)===manual,'Manual conflict is reported without replacing its emoji or recorded number');

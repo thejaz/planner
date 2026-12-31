@@ -239,7 +239,7 @@ export class ChoiceDialog extends PlannerModal {
   }
 }
 export class ProjectDialog extends PlannerModal {
-  constructor(app: App, private accept: (code: string, emoji?: string) => Promise<void>) { super(app); }
+  constructor(app: App, private accept: (code: string, emoji?: string) => Promise<unknown>) { super(app); }
   onOpen(): void {
     this.titleEl.setText(uiText('Add new project'));
     this.contentEl.createEl('p', { text: 'Choose a short code, such as PLN. It will appear in your project chips and in the summary\u0027s Projects section. You can move its summary line later.' });

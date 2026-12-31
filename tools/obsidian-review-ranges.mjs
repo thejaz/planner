@@ -11,9 +11,9 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   original = await page.evaluate(() => structuredClone(app.plugins.plugins['thejaz-planner'].controller.settings));
   const today = await page.evaluate(() => app.plugins.plugins['thejaz-planner'].controller.now().date);
-  // Rolling presets are inclusive and end today: N days back, or N months back plus one day.
+  // Rolling presets are inclusive and end today: N days back, or N months back (a shorter month ends on its last day) plus one day.
   const day = n => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-  const months = n => { const d = new Date(`${today}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - n); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+  const months = n => { const d = new Date(`${today}T00:00:00Z`); const date = d.getUTCDate(); d.setUTCMonth(d.getUTCMonth() - n); if (d.getUTCDate() !== date) d.setUTCDate(0); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
   assert(today > '2026-10-10', 'The synthetic summary period must end before today');
   await page.evaluate(async () => {
     const p = app.plugins.plugins['thejaz-planner'], c = p.controller;

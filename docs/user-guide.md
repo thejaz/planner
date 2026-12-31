@@ -3,6 +3,12 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.36
+
+- Adding a project code that already exists is refused, instead of saying "Saved."
+  and possibly replacing the project's emoji. If the summary has lost that project's
+  line, the line is put back. A new project now says, for example, "PLN added."
+
 ## New in 0.3.35
 
 - **See a group's projects.** In Report, hover over a group to outline its

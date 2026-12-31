@@ -35,13 +35,14 @@ try {
   const chip = page.getByRole('button', { name: '+ Add new project', exact: true });
   await chip.scrollIntoViewIfNeeded();
   const style = await chip.evaluate(el => ({ border: getComputedStyle(el).borderTopStyle, background: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
-  assert.equal(style.border, 'dashed'); assert.equal(style.background, 'rgb(255, 255, 255)'); assert.equal(style.color, 'rgb(115, 115, 126)');
+  const themed = await page.evaluate(() => { const probe = document.body.createDiv(); probe.style.cssText = 'background: var(--interactive-normal); color: var(--text-muted)'; const s = getComputedStyle(probe), colors = [s.backgroundColor, s.color]; probe.remove(); return colors; });
+  assert.equal(style.border, 'dashed'); assert.deepEqual([style.background, style.color], themed); // from the theme since 0.3.34
   await chip.focus(); await chip.press('Enter');
   await page.getByRole('textbox', { name: 'Project code', exact: true }).fill('SUM');
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
   assert((await page.locator('.modal .planner-error').innerText()).includes('reserved'));
   assert.equal(await page.evaluate(() => app.vault.read(app.vault.getAbstractFileByPath('2016-01-01.md'))), rawDay);
-  checks.push('Dashed white/gray chip opens by keyboard; reserved codes show an inline error without touching the note');
+  checks.push('Dashed theme-colored chip opens by keyboard; reserved codes show an inline error without touching the note');
   await page.getByRole('textbox', { name: 'Project code', exact: true }).fill(' zpr9 ');
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
   await page.waitForFunction(() => !document.querySelector('.modal-container'));
@@ -68,10 +69,12 @@ try {
   checks.push('One undo restores both note changes exactly; the registered code can be added again safely');
   await chip.click(); await page.getByRole('textbox', { name: 'Project code', exact: true }).fill('zpr9');
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector('.modal-container'));
+  await page.locator('.modal .planner-error', { hasText: 'ZPR9 is already a project.' }).waitFor();
+  assert.equal(await page.getByRole('textbox', { name: 'Project code', exact: true }).inputValue(), 'zpr9');
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.modal-container'));
   assert.equal(await page.evaluate(() => app.vault.read(app.vault.getAbstractFileByPath('new-project-summary.md'))), result.summary);
   assert.equal(await page.evaluate(() => app.vault.read(app.vault.getAbstractFileByPath('2016-01-01.md'))), result.day);
-  checks.push('Adding the same code again preserves the existing emoji/totals and creates no duplicate');
+  checks.push('Adding the same code again is refused in the dialog, keeps what was typed, and changes no note');
   const reordered = result.summary.replace(line + '\n', '').replace('### Projects\n', `### Projects\n${line}\n`);
   await page.evaluate(async text => {
     const c = app.plugins.plugins['thejaz-planner'].controller;

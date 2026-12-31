@@ -32,7 +32,7 @@ export function projectSettings(parent: HTMLElement, c: Controller): () => void 
   let palette: string | null = null;
   // After a color is chosen the swatches are gone, so focus returns to the project's color button.
   let refocus: string | null = null;
-  const save = async (action: () => Promise<void>) => { try { error.empty(); status.empty(); await action(); status.setText('Saved.'); } catch (e) { error.setText(message(e)); } };
+  const save = async (action: () => Promise<void | string>) => { try { error.empty(); status.empty(); status.setText(await action() ?? 'Saved.'); } catch (e) { error.setText(message(e)); } };
   const paint = () => {
     const focused = root.ownerDocument.activeElement;
     const focusName = refocus ?? (focused && root.contains(focused) ? focused.getAttribute('aria-label') ?? (focused as HTMLElement).dataset.plannerAccessibleName : null);
@@ -112,7 +112,8 @@ export function projectSettings(parent: HTMLElement, c: Controller): () => void 
   add.onsubmit = event => {
     event.preventDefault(); if (submit.disabled) return;
     submit.disabled = true;
-    void save(async () => { await c.addProjectCode(code.value, emoji.value); emoji.value = ''; code.value = ''; code.focus(); })
+    void save(async () => { const added = code.value.trim().toUpperCase(); const result = await c.addProjectCode(added, emoji.value); emoji.value = ''; code.value = ''; code.focus();
+      return result === 'restored' ? `${added} was already a project. Its missing summary line was put back.` : `${added} added.`; })
       .finally(() => { submit.disabled = false; });
   };
   sync.onclick = () => actionFeedback(c, sync, 'Sync project summaries', () => syncResult(c));

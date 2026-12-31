@@ -77,7 +77,7 @@ leftover dialogs and clears only the test journal.
 | Reports and responsive columns | `obsidian-project-ranking`, `obsidian-report-groups`, `obsidian-review-shares`, `obsidian-review-ranges`, `obsidian-unassigned` |
 | Contexts and marker rules | `obsidian-context-picker`, `obsidian-combination-rules` |
 | Activity editing and selection | `obsidian-entry-box`, `obsidian-first-activities`, `obsidian-compact-edit`, `obsidian-plan-correction`, `obsidian-edit-selection`, `obsidian-date-typing`, `obsidian-interactions` |
-| Project changes | `obsidian-project-transfer`, `obsidian-project-removal` |
+| Project changes | `obsidian-duplicate-project`, `obsidian-new-project`, `obsidian-project-transfer`, `obsidian-project-removal` |
 | Project colors | `obsidian-project-colors` |
 | Theme colors | `obsidian-theme-colors`, `obsidian-theme-buttons` |
 | Recovery, concurrency, and startup | `obsidian-checkpoint-recovery`, `obsidian-reliability`, `obsidian-startup-wait`, `obsidian-recovery-history` |

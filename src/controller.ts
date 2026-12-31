@@ -567,8 +567,8 @@ export class Controller {
     if (this.settings.projectCodes.some(code => !next.includes(code))) throw new Error('Use the project remove action to preview attribution or record removal.');
     for (const code of next) if (!this.settings.projectCodes.includes(code)) await this.createProject(code);
   }
-  async addProjectCode(code: string, emoji?: string): Promise<void> {
-    await this.createProject(code, emoji);
+  async addProjectCode(code: string, emoji?: string): Promise<'added' | 'restored'> {
+    return this.createProject(code, emoji);
   }
   projectCodes(): string[] {
     return normalizedCodes(this.settings.projectCodes).sort();
@@ -673,15 +673,23 @@ export class Controller {
       this.reparseDays(); await this.checkSummaryStatus(); this.emit(); this.scheduleCache();
     });
   }
-  async createProject(input: string, emoji?: string, dayPath?: string): Promise<void> {
+  /**
+   * Adds a project. A code that is already one is refused (0.3.36): adding it again replaced its
+   * emoji and looked like a new project. If the summary has lost its line, the line is put back
+   * with the project's own emoji; Sync summaries does that only for projects with recorded credit.
+   */
+  async createProject(input: string, emoji?: string, dayPath?: string): Promise<'added' | 'restored'> {
     await this.whenIndexed();
-    await this.enqueue(async () => {
+    return this.enqueue(async () => {
       if (this.pendingProjectWrite) throw new Error('An earlier project change stopped partway. Finish it first: choose Finish interrupted edits.');
       if (!this.initialized || !this.indexed) throw new Error('The planner is still starting up, so this was not saved. Try again in a few seconds.');
       const code = projectCode(input), path = this.settings.summaryPath;
+      const known = this.projectCodes().includes(code), raw = await this.port.read(path);
+      const already = `${code} is already a project. Change its emoji, color, or group in Planner settings, under Projects & groups.`;
+      if (known && (raw === null || this.summaryOf(raw, path).projects.some(project => project.code === code))) throw new Error(already);
+      if (known) emoji = undefined;
       const assigned = emoji?.trim() ? projectEmoji(emoji) : this.settings.projectEmojis[code] ?? randomProjectEmoji();
       const emojis = { ...this.settings.projectEmojis, [code]: assigned };
-      const raw = await this.port.read(path);
       if (raw === null) throw new Error('The summary note was not found. Set its location in Planner settings, under Summary note, then try again.');
       const summary = this.summaryOf(raw, path), codes = [...this.settings.projectCodes, code];
       // Use known recorded/explicit credit only; adding a definition never reconciles other totals.
@@ -723,6 +731,7 @@ export class Controller {
         if (saved !== null) this.ingest(change.path, saved);
       }
       this.reparseDays(); this.emit(); this.scheduleCache();
+      return known ? 'restored' : 'added';
     });
   }
   async index(): Promise<void> {
