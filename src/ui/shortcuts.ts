@@ -10,7 +10,7 @@
  * - row: only when an activity row itself has focus, so buttons keep Enter/Space
  *   and text-like keys.
  */
-export type ShortcutAction = 'previous-day' | 'next-day' | 'previous' | 'next' | 'extend-previous' | 'extend-next' | 'edit' | 'toggle' | 'delete'
+export type ShortcutAction = 'previous-day' | 'next-day' | 'today' | 'go-to-date' | 'previous' | 'next' | 'extend-previous' | 'extend-next' | 'edit' | 'toggle' | 'delete'
   | 'add-below' | 'shift' | 'correct' | 'combine' | 'duplicate' | 'move-up' | 'move-down'
   | 'open-source' | 'toggle-view' | 'day-context' | 'settings' | 'help' | 'undo' | 'redo';
 interface Shortcut {
@@ -30,6 +30,8 @@ export const SHORTCUTS: Shortcut[] = [
     matches: e => bare(e) && !e.shiftKey && e.key === 'ArrowLeft' },
   { action: 'next-day', scope: 'planner', section: 'Move around', keys: 'Right', description: 'Next day in Activity view',
     matches: e => bare(e) && !e.shiftKey && e.key === 'ArrowRight' },
+  { action: 'today', scope: 'planner', section: 'Move around', keys: 'T', description: 'Go to today in Activity view', matches: e => letter(e, 't') },
+  { action: 'go-to-date', scope: 'planner', section: 'Move around', keys: 'G', description: 'Go to a date in Activity view: type it, then Enter; Escape cancels', matches: e => letter(e, 'g') },
   { action: 'day-context', scope: 'planner', section: 'Move around', keys: 'C', description: 'Set day context in Activity view', matches: e => letter(e, 'c') },
   { action: 'previous', scope: 'activity', section: 'Move around', keys: 'Up', description: 'Previous activity; from another control, jump to the list',
     matches: e => bare(e) && !e.shiftKey && e.key === 'ArrowUp' },

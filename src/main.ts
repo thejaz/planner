@@ -31,6 +31,7 @@ export default class PlannerPlugin extends Plugin {
       ['today', 'Go to today', v => v.navigate(this.controller.now().date)],
       ['previous-day', 'Go to previous day', v => v.navigate(dateAdd(v.date, -1))],
       ['next-day', 'Go to next day', v => v.navigate(dateAdd(v.date, 1))],
+      ['go-to-date', 'Go to date', v => v.goToDate()],
       ['new-day', 'Create day from a routine', v => v.newDay()],
       ['replace-plan', 'Replace current day plan from template', v => v.replacePlan()],
       ['new-project', 'Add new project', v => v.addProject()],

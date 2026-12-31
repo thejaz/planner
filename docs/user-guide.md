@@ -3,6 +3,13 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.38
+
+- In Activity view, **T** goes to today and **G** goes to a date: type it and press
+  **Enter**, or press **Escape** to cancel.
+- With the Jalali calendar on, a four-digit year from 1700 is read as Gregorian, so
+  `1.12.2026` is 1 December 2026. A two-digit year is always Jalali.
+
 ## New in 0.3.37
 
 - **A calendar that fits.** Date fields open Planner's own calendar in your theme's
@@ -854,6 +861,7 @@ day without replacing it. Older historical formats remain read-only in Planner.
 | Key, while Planner has focus | Action |
 | --- | --- |
 | Left / Right | Previous or next day in Activity view |
+| T / G | Go to today, or go to a date you type, in Activity view |
 | Up / Down | Select an activity; from elsewhere in Planner, jump to the activity list |
 | Shift + Up / Down | Extend or shrink the activity range |
 | `A` | Add below the current activity |

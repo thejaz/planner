@@ -60,6 +60,8 @@ export class PlannerView extends ItemView {
   private refreshDeferred = false;
   /** The open calendar; background redraws wait for it, like typed dates. */
   private datePicker: { hide: () => void } | undefined;
+  /** The date field was entered with G, so leaving it returns to the planner and its keys (0.3.38). */
+  private goingToDate = false;
   /** Restores a date field's shown date; Escape leaves the field, which must not apply typed text. */
   private dateCancels = new WeakMap<HTMLElement, () => void>();
   private activityEditor: { element: HTMLElement; input: HTMLTextAreaElement; dirty: () => boolean; save: () => Promise<boolean>; cancel: () => Promise<void> } | undefined;
@@ -209,6 +211,7 @@ export class PlannerView extends ItemView {
       if (date !== value) void Promise.resolve(commit(date)).catch(error => this.controller.report(error));
     };
     const cancel = () => { input.value = shown; settle(); };
+    const giveBack = () => { if (!this.goingToDate) return; this.goingToDate = false; this.contentEl.focus({ preventScroll: true }); };
     this.dateCancels.set(input, cancel);
     input.addEventListener('keydown', event => {
       // The browser's own picker opens on these keys; ours takes its place.
@@ -217,13 +220,13 @@ export class PlannerView extends ItemView {
         event.preventDefault(); input.select();
         new Notice(`"${input.value.trim()}" is not a Jalali date. Try day.month.year, such as 12.5.05, or 1405/5/12.`); return;
       }
-      if (event.key === 'Enter') { event.preventDefault(); apply(); }
-      else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
+      if (event.key === 'Enter') { event.preventDefault(); apply(); giveBack(); }
+      else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); giveBack(); }
       else if (event.key !== 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) { typed = true; applied = ''; this.dateTyping = input; }
     });
     // A picked date arrives without typing; typed text waits for Enter or blur.
     input.addEventListener('change', () => { if (!typed) apply(); });
-    input.addEventListener('blur', () => { if (typed) apply(); });
+    input.addEventListener('blur', () => { this.goingToDate = false; if (typed) apply(); });
     if (jalali) {
       // Pasted text counts as typed. Entering the field selects it, so typing replaces the date.
       input.addEventListener('input', () => { typed = true; applied = ''; this.dateTyping = input; });
@@ -391,7 +394,7 @@ export class PlannerView extends ItemView {
     if (this.activityEditor) return;
     this.captureMenu?.hide(); this.datePicker?.hide();
     const active = this.contentEl.ownerDocument.activeElement as HTMLElement | null;
-    const focused = !!active && this.contentEl.contains(active) ? active.dataset.plannerKey ?? '' : null;
+    const focused = !!active && this.contentEl.contains(active) ? active.dataset.plannerKey ?? '' : null, goingToDate = this.goingToDate && focused === 'date';
     // Open panels are remembered by kind, not by summary text: a count that changes (after
     // Ignore, say) must not close the panel being worked in.
     const panelKey = (el: HTMLDetailsElement) => el.className || el.querySelector('summary')?.textContent;
@@ -502,6 +505,7 @@ export class PlannerView extends ItemView {
     if (focused !== null && !this.contentEl.contains(this.contentEl.ownerDocument.activeElement)) {
       const replacement = focused ? [...this.contentEl.querySelectorAll<HTMLElement>('[data-planner-key]')].find(el => el.dataset.plannerKey === focused) : undefined;
       (replacement ?? this.contentEl).focus({ preventScroll: true });
+      this.goingToDate = goingToDate && !!replacement;
     }
   }
   toggleMode(): void { this.switchMode(this.mode === 'day' ? 'review' : 'day'); }
@@ -1834,7 +1838,7 @@ export class PlannerView extends ItemView {
     const ownsArrows = !onRow && !!target.closest('.planner-capture, .planner-activity-editor, .planner-choice-menu, [aria-haspopup], select, details, summary');
     const changesDay = shortcut.action === 'previous-day' || shortcut.action === 'next-day';
     if ((shortcut.action === 'previous' || shortcut.action === 'next' || changesDay) && ownsArrows) return;
-    if (changesDay && this.mode !== 'day') return;
+    if ((changesDay || shortcut.action === 'today' || shortcut.action === 'go-to-date') && this.mode !== 'day') return;
     event.preventDefault();
     this.runShortcut(shortcut.action, onRow);
   }
@@ -1846,6 +1850,8 @@ export class PlannerView extends ItemView {
         if (onRow) this.step(action === 'next' ? 1 : -1, false); else this.focusActivities();
         return;
       case 'previous-day': case 'next-day': run(this.navigate(dateAdd(this.date, action === 'next-day' ? 1 : -1))); return;
+      case 'today': run(this.navigate(this.controller.now().date)); return;
+      case 'go-to-date': this.goToDate(); return;
       case 'extend-previous': case 'extend-next': this.step(action === 'extend-next' ? 1 : -1, true); return;
       case 'edit': run(this.startActivityEdit(Math.max(this.selected, 0))); return;
       case 'toggle': run(this.toggle()); return;
@@ -1858,6 +1864,14 @@ export class PlannerView extends ItemView {
       case 'undo': run(this.controller.undo()); return;
       case 'redo': run(this.controller.redo()); return;
     }
+  }
+  /** Puts the keyboard in the date field; Enter or Escape there gives it back to the planner. */
+  goToDate(): void {
+    if (this.whenEditorClosed(() => this.goToDate())) return;
+    if (this.mode !== 'day') this.switchMode('day');
+    const field = this.contentEl.querySelector<HTMLInputElement>('[data-planner-key="date"]');
+    if (!field) return;
+    field.focus(); this.goingToDate = true;
   }
   private step(direction: 1 | -1, extend: boolean): void {
     if (!this.day?.entries.length) return;

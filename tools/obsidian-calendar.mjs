@@ -52,9 +52,15 @@ try {
   for (let i = 0; i < 3 && await page.evaluate(() => app.workspace.getLeavesOfType('thejaz-planner')[0].view.captureOpen); i++) await press('Escape');
   assert(await page.evaluate(() => { const v = app.workspace.getLeavesOfType('thejaz-planner')[0].view; return !v.captureOpen && v.contentEl.contains(document.activeElement); }));
   await press('v'); await page.locator('.planner-review-controls').waitFor(); await press('ArrowRight'); await page.waitForTimeout(150); assert.equal(await page.evaluate(() => app.workspace.getLeavesOfType('thejaz-planner')[0].view.date), '2026-12-30'); await press('v');
+  // T and G, first with Gregorian dates; G gives the keyboard back, so the next key works at once.
+  const today = await page.evaluate(() => app.plugins.plugins['thejaz-planner'].controller.now().date);
+  await go('2026-10-05'); await page.locator('.planner').first().focus(); await press('t'); await shown(today);
+  await press('g'); assert(await field.evaluate(e => e === document.activeElement)); await field.fill('2026-10-06'); await press('Enter'); await shown('2026-10-06'); await press('ArrowRight'); await shown('2026-10-07');
+  await press('g'); await page.keyboard.type('1'); await press('Escape'); await shown('2026-10-07'); await press('ArrowLeft'); await shown('2026-10-06'); await go('2026-12-30');
+  checks.push('T goes to today; G types a date, Enter goes there, Escape cancels, and the planner keys work right after');
   checks.push('Left and Right move one day at a time, again and again; they do nothing while typing or in Report');
   await page.locator('.planner-row').first().focus(); await press('?'); await page.locator('.planner-help').waitFor(); const help = await page.locator('.planner-help').innerText();
-  for (const text of ['Previous or next day', 'now prj', 'End now', 'fill prj', 'Fill the gap']) assert(help.includes(text), text); await press('Escape'); await page.locator('.modal').waitFor({ state: 'detached' });
+  for (const text of ['Previous or next day', 'now prj', 'End now', 'fill prj', 'Fill the gap', 'Go to today', 'Go to a date']) assert(help.includes(text), text); await press('Escape'); await page.locator('.modal').waitFor({ state: 'detached' });
   checks.push('Help lists the day keys, now, and fill');
 
   const read = () => page.evaluate(() => app.vault.read(app.vault.getAbstractFileByPath('2026-12-30.md'))), before = await read();
@@ -75,6 +81,7 @@ try {
   await type('12.5.05'); assert.equal(await field.inputValue(), '12.5.05'); await press('Enter'); await shown('2026-08-03'); assert.equal(await field.inputValue(), '12 Mordad 1405');
   // The field keeps focus after Enter, with the date selected: the next one replaces it without a click.
   await page.keyboard.type('13.5.05'); await press('Enter'); await shown('2026-08-04');
+  await go('2026-12-30'); await page.locator('.planner').first().focus(); await press('g'); await page.keyboard.type('12.5.05'); await press('Enter'); await shown('2026-08-03'); await press('ArrowRight'); await shown('2026-08-04');
   await type('1405/10/9'); await page.locator('.planner-streak').click(); await shown('2026-12-30');
   await type('31.7.05'); await press('Enter'); await page.locator('.notice', { hasText: 'is not a Jalali date' }).waitFor(); await shown('2026-12-30'); await press('Escape'); assert.equal(await field.inputValue(), '9 Dey 1405');
   checks.push('With the setting on, the field shows 9 Dey 1405, 12.5.05 goes to 12 Mordad 1405, and a day that does not exist is explained');
