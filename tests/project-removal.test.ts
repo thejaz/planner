@@ -54,3 +54,14 @@ describe('explicit project removal', () => {
     expect(applyPatches(text, plan.changes[0]!.patches)).toBe('SUM = 0\n');
   });
 });
+
+describe('the summary row of a deleted project\'s day (0.3.41)', () => {
+  const day = '## plan for 9 mar 01\n\n### morning\n\n- [x] 09:00 (n/a) : awake\n- [x] 10:00 (60) : chp\n- [x] 10:30 (30) : mdr\n\n---\n\nCHP = 60\nMDR = 30\nSUM = 90\n';
+  it.each([['= 90 hiking', '= 30 hiking'], ['= 90min reading', '= 30 reading'], ['= 1h 30 min trip', '= 30 trip'], ['= 90 minutes', '= 30'], ['= 1h30', '= 30'], ['=90 more', '=30 more'], ['= 90', '= 30'], ['= 90 🦥 hiking', '= 30 🦥 hiking']])('rewrites only the amount in %s', (row, expected) => {
+    const summary = `### Days (2001-03-01 - 2001-03-31)\n2001-03-09 ${row}\n\n### Projects\n🦉 CHP = 60\n🦉 MDR = 30\n`;
+    const result = removeProject([{ path: '2001-03-09.md', text: day }, { path: 'thejaz-summary-now.md', text: summary }], 'CHP', 'delete', ['CHP', 'MDR']);
+    expect(result.blockers).toEqual([]);
+    const change = result.changes.find(item => item.path === 'thejaz-summary-now.md')!;
+    expect(applyPatches(change.base, change.patches)).toBe(summary.replace(row, expected).replace('🦉 CHP = 60\n', ''));
+  });
+});

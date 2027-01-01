@@ -71,6 +71,8 @@ export default class PlannerPlugin extends Plugin {
       void this.ready().catch(error => this.controller.report(error, 'startup'));
     });
   }
+  /** Obsidian calls this when the settings file changes on disk other than by saving here. */
+  onExternalSettingsChange(): void { void this.controller.reloadSettings().catch(error => this.controller.report(error)); }
   private async ready(): Promise<void> {
     await this.controller.initialize();
     if (!this.controller.isAlive) return;

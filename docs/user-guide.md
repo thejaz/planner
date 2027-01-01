@@ -3,6 +3,14 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.41
+
+- If Planner's settings file cannot be read, for example after a crash, Planner keeps
+  a copy of it in the plugin folder and says so, instead of replacing it unnoticed.
+- Settings that arrive from another computer through a sync tool are used right away
+  and are no longer overwritten.
+- Deleting a project keeps a summary row's own words whole (`= 90 hiking`).
+
 ## New in 0.3.40
 
 - After you choose a day in the calendar, the planner's keys work right away.

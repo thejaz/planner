@@ -482,6 +482,7 @@ export class PlannerView extends ItemView {
         }
         if (path === 'index') action(fixes, 'Rebuild index', () => showRebuild(this.controller), !this.controller.indexing,
           'Read your notes again. This does not change them.');
+        if (path === 'settings-file') action(fixes, 'Dismiss', () => this.controller.dismissSettingsNotice(), true, 'Hide this message. The copy stays in the plugin folder.');
         if (path === 'recovery-history') action(fixes, 'Dismiss', () => this.controller.dismissRecoveryNotice(), true,
           'Hide this message. New edits are protected as usual.');
         if (!fixes.childElementCount) fixes.remove();

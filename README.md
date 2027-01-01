@@ -121,7 +121,8 @@ Keys work while the planner has focus and never while you type in a field.
   operations and unfinished summary updates remain until resolved, even beyond
   those limits. Two alternating recovery snapshots protect against failed saves;
   an older copy can remain until replaced. If neither can be read, both are kept
-  aside as `recovery-unreadable-...` copies until you delete them. These limits are not secure deletion.
+  aside as `recovery-unreadable-...` copies until you delete them. A settings file
+  that cannot be read is kept the same way, as `settings-unreadable-...`. These limits are not secure deletion.
 - Cache and recovery files are readable local data, not encrypted by Planner.
   Treat them like your notes: exclude them from public repositories and support
   uploads. Planner does not transmit them; your sync or backup tools may include

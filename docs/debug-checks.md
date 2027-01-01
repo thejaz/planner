@@ -81,7 +81,7 @@ leftover dialogs and clears only the test journal.
 | Dates and calendars | `obsidian-calendar`, `obsidian-date-typing`, `obsidian-review-ranges` |
 | Project colors | `obsidian-project-colors` |
 | Theme colors | `obsidian-theme-colors`, `obsidian-theme-buttons` |
-| Recovery, concurrency, and startup | `obsidian-checkpoint-recovery`, `obsidian-reliability`, `obsidian-startup-wait`, `obsidian-recovery-history` |
+| Recovery, concurrency, and startup | `obsidian-settings-file`, `obsidian-checkpoint-recovery`, `obsidian-reliability`, `obsidian-startup-wait`, `obsidian-recovery-history` |
 
 After streak/header changes, also run `obsidian-streaks` for current/best totals,
 archive authority, criteria changes, read-only navigation/filtering, cache reuse,

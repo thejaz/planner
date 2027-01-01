@@ -6,6 +6,7 @@ import { marker, parseSummary, replaceSummaryMarkers } from './history';
 import { activityGroup, activityNames, dateFromPath, keepUnits, minutes } from './model';
 import type { Change, Patch } from './model';
 import { projectCode } from './projects';
+import { SUMMARY_ROW } from './syntax';
 
 export interface ProjectRemoval {
   code: string; mode: 'unlink' | 'delete'; changes: Change[]; blockers: string[]; sources: { path: string; text: string }[];
@@ -80,7 +81,9 @@ export function removeProject(documents: { path: string; text: string }[], input
       const value = sums.get(row.date); if (value === undefined) continue;
       if (summary.rows.filter(r => r.date === row.date).length > 1) { result.blockers.push(`${doc.path}: duplicate summary rows for ${row.date}.`); continue; }
       const line = summary.lines[row.line]!;
-      const next = line.raw.replace(/(\d{4}-\d{2}-\d{2}\s*=\s*)(\d+\s*h(?:\s*\d+\s*m)?|\d+\s*m?)/i, (_, before: string) => before + String(value));
+      // The amount is read as everywhere else, so a note such as `= 90 hiking` keeps its first letter (0.3.41).
+      const amount = SUMMARY_ROW.exec(line.raw);
+      const next = amount && amount[3] !== '?' ? line.raw.slice(0, line.raw.length - amount[4]!.length - amount[3]!.length) + String(value) + amount[4] : line.raw;
       if (row.value === null) { result.blockers.push(`${doc.path}: resolve unknown credit for ${row.date} first.`); continue; }
       if (row.value !== value && next === line.raw) { result.blockers.push(`${doc.path}: simplify the amount formatting for ${row.date} before deleting credited work.`); continue; }
       const contexts = /🦥|❄|🔥|😎|🕶|☁|😣|✌/u.test(rowMarkers(line.raw)) ? marker(value, row.date, line.raw, summary.thresholds, weekends, summary.criteria) : '';

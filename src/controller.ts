@@ -93,6 +93,8 @@ export type { ReportRange } from './core/report-range';
 const RECOVERY_FILES = ['recovery-0.json', 'recovery-1.json'];
 /** Attention entry for recovery history that could not be read at startup. */
 const RECOVERY_HISTORY = 'recovery-history';
+/** Attention entry for a settings file that could not be read at startup (0.3.41). */
+const SETTINGS_FILE = 'settings-file';
 const DEFAULTS: Settings = {
   ...ENTRY_DEFAULTS,
   summaryPath: 'thejaz-summary-now.md', routinesFolder: 'THEJAZ', lastRoutine: '', dailyName: DATE_ONLY, dailyNamesUsed: [],
@@ -367,7 +369,51 @@ export class Controller {
     catch (error) { this.settleStart(error); throw error; }
   }
   private async load(): Promise<void> {
-    const loaded = dataRecord(await this.plugin.loadData());
+    const stored = await this.storedSettings();
+    // Copied before anything can save over it; if that fails, startup stops with the file as it was.
+    const kept = stored === 'unreadable' ? await this.setAsideUnreadableSettings() : null;
+    this.adoptSettings(stored === 'unreadable' ? {} : stored);
+    if (kept) {
+      this.issues.set(SETTINGS_FILE, `Planner's settings file could not be read, so the default settings are in use. Your notes are unchanged. The unreadable file was kept in the plugin folder as ${kept}. Check your settings, then choose Dismiss.`);
+      await this.saveSettings();
+    }
+    await this.loadRecovery();
+  }
+  /** The saved settings; empty when there is no file yet, 'unreadable' when there is one but it is damaged. */
+  private async storedSettings(): Promise<Record<string, unknown> | 'unreadable'> {
+    let value: unknown = null;
+    try { value = await this.plugin.loadData(); } catch { /* Judged by whether the file exists. */ }
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) return dataRecord(value);
+    return await this.app.vault.adapter.exists(`${this.config}/data.json`) ? 'unreadable' : {};
+  }
+  /** Keeps a copy of a damaged settings file, which the next save would replace (0.3.41). */
+  private async setAsideUnreadableSettings(): Promise<string> {
+    const name = `settings-unreadable-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    try { await this.app.vault.adapter.copy(`${this.config}/data.json`, `${this.config}/${name}`); }
+    catch (error) { throw new Error(`Planner's settings file could not be read or copied (${message(error)}), so Planner did not start. Your notes and the file are unchanged. Restart Obsidian to try again.`); }
+    return name;
+  }
+  /**
+   * Settings changed in the file from outside, such as by syncing from another computer (0.3.41).
+   * Keeping the ones in memory would save them over the new ones. A file that cannot be read,
+   * perhaps still arriving, changes nothing.
+   */
+  async reloadSettings(): Promise<void> {
+    await this.whenStarted();
+    await this.enqueue(async () => {
+      if (!this.alive) return;
+      const stored = await this.storedSettings();
+      if (stored === 'unreadable' || !Object.keys(stored).length) return;
+      const scope = () => JSON.stringify([this.settings.summaryPath, this.settings.routinesFolder, this.settings.dailyName, this.settings.dailyNamesUsed]);
+      const before = scope();
+      this.adoptSettings(stored);
+      this.reparseDays(); this.reparseSummaries(); this.streakCache = undefined; this.recordsCache = undefined;
+      if (scope() !== before) this.scheduleReindex();
+    });
+    this.emit();
+  }
+  /** Takes saved settings as written by any version, with every value checked. */
+  private adoptSettings(loaded: Record<string, unknown>): void {
     this.settings = { ...DEFAULTS, ...loaded, projectCodes: stringItems(loaded.projectCodes) };
     try { localNow(new Date(), this.settings.timezone); } catch { this.settings.timezone = systemTimeZone(); }
     // 0.2.135-0.2.138 kept a prefix and a suffix separately; one choice replaces them.
@@ -392,6 +438,8 @@ export class Controller {
     this.settings.activityHelpers = upgradedHelpers(this.settings.activityHelpers, loaded.activityHelperDefaultsVersion === 1);
     this.settings.activityHelperDefaultsVersion = 1;
     this.settings.ignoredChecks = stringItems(loaded.ignoredChecks);
+  }
+  private async loadRecovery(): Promise<void> {
     const copies = await Promise.all(RECOVERY_FILES.map(name => this.readJson(name)));
     const valid = copies.filter((v): v is { sequence: number; snapshot: string; checksum: number } => {
       const x = v as { sequence?: number; snapshot?: string; checksum?: number } | null;
@@ -439,6 +487,7 @@ export class Controller {
   }
   /** Hides the unreadable-recovery message; it explains, and has nothing left to fix. */
   dismissRecoveryNotice(): void { if (this.issues.delete(RECOVERY_HISTORY)) this.emit(); }
+  dismissSettingsNotice(): void { if (this.issues.delete(SETTINGS_FILE)) this.emit(); }
   async saveSettings(): Promise<void> { await this.plugin.saveData(this.settings); }
   /** Settings tab edits share the mutation queue so project recovery never merges a half-applied value. */
   async updateSettings(changes: GeneralSettings): Promise<void> {
