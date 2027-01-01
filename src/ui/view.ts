@@ -1,4 +1,4 @@
-import { ItemView, Notice, Scope, setIcon, WorkspaceLeaf } from 'obsidian';
+import { ItemView, moment, Notice, Scope, setIcon, WorkspaceLeaf } from 'obsidian';
 import type { ViewStateResult } from 'obsidian';
 import { activityGroup, dateAdd, dateFromPath, displayMinutes, orderedCodes } from '../core/model';
 import type { Day, Diagnostic, Entry } from '../core/model';
@@ -175,7 +175,7 @@ export class PlannerView extends ItemView {
    * dates; dates everywhere else in the code stay Gregorian (0.3.37).
    */
   private dateField(parent: HTMLElement, value: string, label: string, commit: (date: string) => unknown): HTMLInputElement {
-    const { jalaliDates: jalali, weekendDays } = this.controller.settings, today = () => this.controller.now().date;
+    const { jalaliDates: jalali, weekendDays, timezone } = this.controller.settings, today = () => this.controller.now().date;
     const field = parent.createDiv({ cls: 'planner-date-field' });
     // Notes are named with four-digit years; the picker offers only those.
     const input = jalali
@@ -191,8 +191,9 @@ export class PlannerView extends ItemView {
       if (typed) cancel();
       const marked = new Set<string>();
       for (const day of this.controller.days.values()) if (day.date) marked.add(day.date);
-      this.datePicker = openDatePicker(field, open, { date: value, today: today(), jalali, weekStart: weekStart(weekendDays, jalali), weekends: weekendDays, marked,
-        choose: date => { if (date !== value) void Promise.resolve(commit(date)).catch(error => this.controller.report(error)); },
+      this.datePicker = openDatePicker(field, open, { date: value, today: today(), jalali, weekStart: weekStart(weekendDays, jalali, timezone === 'Asia/Tehran' ? 6 : moment.localeData().firstDayOfWeek()), weekends: weekendDays, marked,
+        // The planner takes the keyboard back, so its keys work right after a choice.
+        choose: date => { this.contentEl.focus({ preventScroll: true }); if (date !== value) void Promise.resolve(commit(date)).catch(error => this.controller.report(error)); },
         canRestoreFocus: () => this.contentEl.isConnected,
         onClose: () => { this.datePicker = undefined; if (this.refreshDeferred) { this.refreshDeferred = false; void this.refresh(); } } });
     };
@@ -1836,7 +1837,7 @@ export class PlannerView extends ItemView {
     const shortcut = shortcutFor(event, { onRow, activity: this.mode === 'day' && !!this.day?.entries.length });
     if (!shortcut) return;
     if (shortcut.action in ROW_SHORTCUTS) {
-      if (!onRow && target.closest('[aria-haspopup], summary, [role=menu], [role=menuitem], [role=tablist]')) return;
+      if (!onRow && target.closest('[aria-haspopup]:not(.planner-date-open), summary, [role=menu], [role=menuitem], [role=tablist]')) return;
       if (event.repeat) { event.preventDefault(); return; }
     }
     // Holding a key moves through rows, but never repeats an action such as toggling,
@@ -1845,7 +1846,7 @@ export class PlannerView extends ItemView {
     if (event.repeat && !moves) { event.preventDefault(); return; }
     if (shortcut.action === 'day-context' && this.mode !== 'day') return;
     // Menus, the composer, selects and disclosures keep their own arrow keys.
-    const ownsArrows = !onRow && !!target.closest('.planner-capture, .planner-activity-editor, .planner-choice-menu, [aria-haspopup], select, details, summary');
+    const ownsArrows = !onRow && !!target.closest('.planner-capture, .planner-activity-editor, .planner-choice-menu, [aria-haspopup]:not(.planner-date-open), select, details, summary');
     const changesDay = shortcut.action === 'previous-day' || shortcut.action === 'next-day';
     if ((shortcut.action === 'previous' || shortcut.action === 'next' || changesDay) && ownsArrows) return;
     if ((changesDay || shortcut.action === 'today' || shortcut.action === 'go-to-date') && this.mode !== 'day') return;

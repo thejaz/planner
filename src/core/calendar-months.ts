@@ -32,10 +32,12 @@ export function addMonths(date: string, months: number, jalali: boolean): string
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 /**
  * The first weekday, 0 for Sunday: a Jalali week starts on Saturday; otherwise the week starts after
- * the weekend chosen in settings, or on Monday when that does not say.
+ * the weekend chosen in settings, or on Monday when that does not say. Friday alone is the default
+ * weekend, so it says nothing about the reader: `local`, their own first weekday, decides (0.3.40).
  */
-export function weekStart(weekends: readonly number[], jalali: boolean): number {
+export function weekStart(weekends: readonly number[], jalali: boolean, local?: number): number {
   if (jalali) return 6;
+  if (local !== undefined && weekends.length === 1 && weekends[0] === 5) return local;
   const starts = weekends.map(day => (day + 1) % 7).filter(day => !weekends.includes(day));
   return starts.length === 1 ? starts[0]! : 1;
 }

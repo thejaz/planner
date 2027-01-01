@@ -60,6 +60,8 @@ describe('the date picker\'s month', () => {
   });
   it('starts the week after the weekend, and a Jalali week on Saturday', () => {
     expect([weekStart([5], false), weekStart([6, 0], false), weekStart([5, 6], false), weekStart([], false), weekStart([1, 4], false), weekStart([6, 0], true)]).toEqual([6, 1, 0, 1, 1, 6]);
+    // The default weekend leaves it to the reader's own first weekday; a chosen one does not.
+    expect([weekStart([5], false, 0), weekStart([5], false, 1), weekStart([6, 0], false, 0), weekStart([5], true, 0)]).toEqual([0, 1, 1, 6]);
     expect(weekdayNames(6)).toEqual(['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr']);
   });
 });

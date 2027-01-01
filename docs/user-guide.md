@@ -3,6 +3,14 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.40
+
+- After you choose a day in the calendar, the planner's keys work right away.
+- The calendar closes when its field scrolls away, and Obsidian's own shortcuts work
+  while it is open.
+- With the default weekend, the week starts as it does in your Obsidian language, or
+  on Saturday in Iran's time zone. After changing **Weekend days**, it starts after them.
+
 ## New in 0.3.39
 
 - Long Jalali dates are no longer cut off: the date field is wider, and where there

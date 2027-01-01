@@ -30,14 +30,19 @@ export function openDatePicker(anchor: HTMLElement, button: HTMLButtonElement, o
   const hide = (restore = true) => {
     if (!open) return;
     open = false;
-    popup.remove(); doc.removeEventListener('keydown', keyboard, true); doc.removeEventListener('pointerdown', outside, true); win.removeEventListener('resize', dismiss);
+    popup.remove(); doc.removeEventListener('keydown', keyboard, true); doc.removeEventListener('pointerdown', outside, true); win.removeEventListener('resize', moved); doc.removeEventListener('scroll', moved, true); doc.removeEventListener('focusin', left);
     button.setAttribute('aria-expanded', 'false');
     if (restore && options.canRestoreFocus() && button.isConnected) button.focus({ preventScroll: true });
     options.onClose();
   };
   const dismiss = () => hide(false);
+  const place = anchor.getBoundingClientRect();
+  // The calendar stays where it opened, so it closes once its field moves away from it (0.3.40).
+  const moved = () => { const now = anchor.getBoundingClientRect(); if (Math.abs(now.top - place.top) > 2 || Math.abs(now.left - place.left) > 2) hide(); };
   const outside = (event: PointerEvent) => { if (!popup.contains(event.target as Node) && !button.contains(event.target as Node)) hide(false); };
-  const choose = (date: string) => { hide(); options.choose(date); };
+  // Obsidian may take a shortcut before it gets here, as for the command palette; then focus has moved.
+  const left = (event: FocusEvent) => { if (!popup.contains(event.target as Node) && !button.contains(event.target as Node)) hide(false); };
+  const choose = (date: string) => { hide(false); options.choose(date); };
   const icon = (parent: HTMLElement, name: string, label: string, run: () => void) => {
     const element = parent.createEl('button', { cls: 'planner-calendar-step', attr: { type: 'button' } });
     setIcon(element.createSpan({ cls: 'planner-calendar-icon', attr: { 'aria-hidden': 'true' } }), name); element.createSpan({ cls: 'planner-sr-only', text: label });
@@ -111,6 +116,8 @@ export function openDatePicker(anchor: HTMLElement, button: HTMLButtonElement, o
     if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); if (months) { months = false; paint(); } else hide(); return; }
     const inside = popup.contains(event.target as Node);
     if (!inside) return;
+    // Obsidian's own shortcuts, such as Ctrl + Tab, still work; the calendar makes way for them (0.3.40).
+    if (event.ctrlKey || event.metaKey || event.altKey) { if (!['Control', 'Meta', 'Alt', 'AltGraph', 'Shift'].includes(event.key)) hide(); return; }
     event.stopImmediatePropagation();
     if (event.key === 'Tab') {
       // Focus stays in the open calendar and goes around it.
@@ -118,7 +125,6 @@ export function openDatePicker(anchor: HTMLElement, button: HTMLButtonElement, o
       const index = stops.indexOf(doc.activeElement as HTMLButtonElement);
       event.preventDefault(); stops[(index + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]!.focus(); return;
     }
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const onGrid = !!(event.target as HTMLElement).closest('.planner-calendar-days, .planner-calendar-months');
     const go = (date: string) => { event.preventDefault(); cursor = clampDate(date); paint(); };
     if (event.key === 'PageUp' || event.key === 'PageDown') { go(addMonths(cursor, (event.key === 'PageUp' ? -1 : 1) * (event.shiftKey || months ? 12 : 1), jalali)); return; }
@@ -126,14 +132,15 @@ export function openDatePicker(anchor: HTMLElement, button: HTMLButtonElement, o
     const arrow = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: months ? -3 : -7, ArrowDown: months ? 3 : 7 }[event.key];
     if (arrow !== undefined) go(months ? addMonths(cursor, arrow, jalali) : dateAdd(cursor, arrow));
     else if (!months && (event.key === 'Home' || event.key === 'End')) {
-      const place = (weekdayOf(cursor) - weekStart + 7) % 7; go(dateAdd(cursor, event.key === 'Home' ? -place : 6 - place));
+      const column = (weekdayOf(cursor) - weekStart + 7) % 7; go(dateAdd(cursor, event.key === 'Home' ? -column : 6 - column));
     }
   };
-  doc.addEventListener('keydown', keyboard, true); doc.addEventListener('pointerdown', outside, true); win.addEventListener('resize', dismiss);
+  doc.addEventListener('keydown', keyboard, true); doc.addEventListener('pointerdown', outside, true); win.addEventListener('resize', moved); doc.addEventListener('scroll', moved, true);
   button.setAttribute('aria-expanded', 'true');
   paint();
-  const rect = anchor.getBoundingClientRect(), gap = 6;
-  popup.style.left = `${Math.max(8, Math.min(rect.left, win.innerWidth - popup.offsetWidth - 8))}px`;
-  popup.style.top = `${rect.bottom + gap + popup.offsetHeight > win.innerHeight - 8 ? Math.max(8, rect.top - popup.offsetHeight - gap) : rect.bottom + gap}px`;
+  doc.addEventListener('focusin', left);
+  const gap = 6;
+  popup.style.left = `${Math.max(8, Math.min(place.left, win.innerWidth - popup.offsetWidth - 8))}px`;
+  popup.style.top = `${place.bottom + gap + popup.offsetHeight > win.innerHeight - 8 ? Math.max(8, place.top - popup.offsetHeight - gap) : place.bottom + gap}px`;
   return { hide: dismiss };
 }

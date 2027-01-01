@@ -16,7 +16,7 @@ try {
   await page.evaluate(async notes => {
     const c = app.plugins.plugins['thejaz-planner'].controller; window.plannerBefore = { settings: structuredClone(c.settings), body: document.body.className };
     for (const path of notes) if (!app.vault.getAbstractFileByPath(path)) await app.vault.create(path, `## plan for ${+path.slice(8, 10)} dec 26\n\n### morning\n\n- [x] 09:00 (n/a) : awake\n- [x] 09:30 (30) : chp\n- [ ] 10:00 (30) : jib\n\n---\n\nMDR = 0\nCHP = 30\nJIB = 0\nSUM = 30\n`);
-    c.settings.weekendDays = [5]; c.settings.jalaliDates = false; await c.saveSettings();
+    c.settings.weekendDays = [5]; c.settings.timezone = 'Asia/Tehran'; c.settings.jalaliDates = false; await c.saveSettings();
   }, notes);
   await page.waitForFunction(notes => notes.every(path => app.plugins.plugins['thejaz-planner'].controller.days.has(path)), notes);
   const go = date => page.evaluate(async date => { const v = await app.plugins.plugins['thejaz-planner'].open(); v.switchMode('day'); await v.navigate(date); }, date);
@@ -43,6 +43,20 @@ try {
   await press('Enter'); await shown('2026-10-28');
   await field.focus(); await press('Space'); await calendar.waitFor(); await page.locator('.planner-day-title, .planner-main, main').first().click({ position: { x: 5, y: 300 }, force: true }); await calendar.waitFor({ state: 'detached' });
   checks.push('Background updates leave it open; clicking a day, or choosing a month then a day, applies at once; Space opens it from the field and a click elsewhere closes it');
+
+  // 0.3.40: keys right after a choice or Escape, scrolling, Obsidian's shortcuts, and the first weekday.
+  await go('2026-12-28'); await open.click(); await cell('2026-12-30').click(); await shown('2026-12-30'); await press('ArrowLeft'); await shown('2026-12-29');
+  await open.click(); await press('Escape'); await press('ArrowRight'); await shown('2026-12-30');
+  await open.click(); await page.evaluate(() => { const e = app.workspace.getLeavesOfType('thejaz-planner')[0].view.contentEl; e.style.paddingBottom = '2000px'; e.scrollTop = 120; }); await calendar.waitFor({ state: 'detached' });
+  await page.evaluate(() => { const e = app.workspace.getLeavesOfType('thejaz-planner')[0].view.contentEl; e.scrollTop = 0; e.style.paddingBottom = ''; }); await page.waitForTimeout(150); await open.click(); await calendar.waitFor(); await page.waitForTimeout(150); assert(await calendar.isVisible());
+  await press('Control+p'); await page.locator('.prompt').waitFor(); assert.equal(await calendar.count(), 0); await press('Escape'); await page.locator('.prompt').waitFor({ state: 'detached' });
+  const firstDay = async (weekendDays, timezone) => {
+    await page.evaluate(({ weekendDays, timezone }) => Object.assign(app.plugins.plugins['thejaz-planner'].controller.settings, { weekendDays, timezone }), { weekendDays, timezone }); await page.evaluate(() => app.workspace.getLeavesOfType('thejaz-planner')[0].view.draw());
+    await open.click(); const name = await calendar.locator('[role=columnheader]').first().innerText(); await press('Escape'); return name;
+  };
+  const zone = await page.evaluate(() => app.plugins.plugins['thejaz-planner'].controller.settings.timezone);
+  assert.deepEqual([await firstDay([5], 'Asia/Tehran'), await firstDay([5], 'America/New_York'), await firstDay([6, 0], 'America/New_York')], ['Sa', 'Su', 'Mo']); await firstDay([5], zone);
+  checks.push('Keys work right after a choice or Escape; the calendar closes when its field scrolls away or an Obsidian shortcut is used; the week starts where it should');
 
   // Left and Right change the day from a row and from the empty view, but not while typing.
   await go('2026-12-30'); await page.locator('.planner-row').first().focus(); await press('ArrowLeft'); await shown('2026-12-29'); await press('ArrowLeft'); await shown('2026-12-28'); await press('ArrowRight'); await shown('2026-12-29'); await press('ArrowRight'); await shown('2026-12-30');
