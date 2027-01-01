@@ -37,10 +37,10 @@ export function fromJalali(year: number, month: number, day: number): string | n
   const date = new Date(days * 86400000).toISOString().slice(0, 10);
   return validDate(date) && date >= '1000-01-01' ? date : null;
 }
-/** `9 Dey 1405`, which cannot be mistaken for a Gregorian date. */
-export function jalaliText(date: string): string {
+/** `9 Dey 1405`, which cannot be mistaken for a Gregorian date; `short` gives `19 Ord 1405`. */
+export function jalaliText(date: string, short = false): string {
   const { year, month, day } = toJalali(date);
-  return `${day} ${JALALI_MONTHS[month - 1]} ${year}`;
+  return `${day} ${short ? JALALI_MONTHS[month - 1]!.slice(0, 3) : JALALI_MONTHS[month - 1]} ${year}`;
 }
 /**
  * A typed Jalali date as Gregorian, or null: `12.5.05`, `12/5/1405`, `1405-05-12`, `12 mordad 05`,

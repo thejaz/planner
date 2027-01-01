@@ -32,6 +32,10 @@ describe('Jalali dates', () => {
     expect(jalaliText(expected)).toBe('12 Mordad 1405'); expect(parseJalali(jalaliText(expected), today)).toBe(expected);
     expect(toJalali(parseJalali('1.1.99', today)!).year).toBe(1399); expect(toJalali(parseJalali('1.1.10', today)!).year).toBe(1410);
   });
+  it('has a short form for every month that reads back as the same day', () => {
+    for (let month = 1; month <= 12; month++) { const date = fromJalali(1405, month, 19)!; expect(parseJalali(jalaliText(date, true), '2026-12-31')).toBe(date); }
+    expect(jalaliText(fromJalali(1405, 2, 19)!, true)).toBe('19 Ord 1405');
+  });
   it('refuses what is not a date', () => {
     for (const text of ['', '12', '31.7.05', '30.12.05', '12.13.05', '0.5.05', '12 smarch 05', '5 a 05', '12 mo 05', '1405.5', '1405.5.1405', '12.5.05 x', '1.5.100']) expect(parseJalali(text, '2026-12-31'), text).toBeNull();
   });

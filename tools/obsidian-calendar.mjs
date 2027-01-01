@@ -98,6 +98,18 @@ try {
   await page.locator('.planner').first().screenshot({ path: 'artifacts/calendar-report.png' });
   checks.push('Report dates use the same field and calendar');
 
+  // The longest date fits whole, or with a short month; the year is never cut off (0.3.39).
+  const long = '2026-05-09', fits = () => page.evaluate(() => [...document.querySelectorAll('.planner-date-field input')].map(e => ({ text: e.value, cut: e.scrollWidth > e.clientWidth })));
+  const shell = width => page.evaluate(width => { const e = document.querySelector('.planner-shell').parentElement; e.style.maxWidth = width ? width + 'px' : ''; }, width);
+  const fonts = async font => { await page.evaluate(font => document.body.style.setProperty('--font-text', font), font); await page.waitForTimeout(150); };
+  await go(long);
+  for (const font of ['Segoe UI', 'Georgia']) { await fonts(font); await page.evaluate(font => { document.querySelector('.planner-date-field input').style.fontFamily = font; }, font); await page.waitForTimeout(100); assert.deepEqual(await fits(), [{ text: '19 Ordibehesht 1405', cut: false }], font); }
+  await page.screenshot({ path: 'artifacts/calendar-long-date.png' });
+  await shell(330); await page.waitForTimeout(200); const narrow = await fits(); assert(!narrow[0].cut, JSON.stringify(narrow)); await shell(0); await page.waitForTimeout(200); assert.equal((await fits())[0].text, '19 Ordibehesht 1405');
+  await page.evaluate(() => { const v = app.workspace.getLeavesOfType('thejaz-planner')[0].view; v.preset = 'custom'; v.rangeStart = '2026-04-30'; v.rangeEnd = '2026-05-09'; v.switchMode('review'); }); await page.waitForTimeout(250);
+  const both = await fits(); assert.equal(both.length, 2); assert(both.every(f => !f.cut && f.text.endsWith(' 1405')), JSON.stringify(both));
+  await shell(420); await page.waitForTimeout(200); const tight = await fits(); assert(tight.every(f => !f.cut && f.text.endsWith(' 1405')), JSON.stringify(tight)); console.log(JSON.stringify({ narrow, both, tight })); await shell(0); await fonts('');
+  checks.push('The longest Jalali date is never cut off: whole in Activity, with a short month where there is no room');
   await go('2026-12-30');
   for (const theme of ['light', 'dark']) for (const jalali of [false, true]) {
     await page.evaluate(async ({ theme, jalali }) => { document.body.classList.toggle('theme-dark', theme === 'dark'); document.body.classList.toggle('theme-light', theme === 'light'); await app.plugins.plugins['thejaz-planner'].controller.updateSettings({ jalaliDates: jalali }); }, { theme, jalali });

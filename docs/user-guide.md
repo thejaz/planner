@@ -3,6 +3,11 @@
 The full reference behind the [README](../README.md): every action, the note
 syntax in detail, review, and recovery.
 
+## New in 0.3.39
+
+- Long Jalali dates are no longer cut off: the date field is wider, and where there
+  is still no room it shortens the month, as in "19 Ord 1405."
+
 ## New in 0.3.38
 
 - In Activity view, **T** goes to today and **G** goes to a date: type it and press

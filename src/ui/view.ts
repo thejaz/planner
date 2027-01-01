@@ -184,7 +184,7 @@ export class PlannerView extends ItemView {
     const open = this.button(field, '', () => pick(), 'planner-date-open', `calendar-${label}`);
     open.setAttribute('aria-label', `${label}: open calendar`); open.setAttribute('aria-haspopup', 'dialog'); open.setAttribute('aria-expanded', 'false');
     setIcon(open.createSpan({ attr: { 'aria-hidden': 'true' } }), 'calendar');
-    const shown = input.value;
+    let shown = input.value;
     let typed = false, applied = '';
     const pick = () => {
       if (this.datePicker) { this.datePicker.hide(); return; }
@@ -228,6 +228,16 @@ export class PlannerView extends ItemView {
     input.addEventListener('change', () => { if (!typed) apply(); });
     input.addEventListener('blur', () => { this.goingToDate = false; if (typed) apply(); });
     if (jalali) {
+      // A long month name is shortened only where the whole date does not fit (0.3.39).
+      const fit = () => {
+        if (typed || !input.isConnected || !input.clientWidth) return;
+        const whole = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+        input.value = jalaliText(value);
+        if (input.scrollWidth > input.clientWidth) input.value = jalaliText(value, true);
+        shown = input.value;
+        if (whole && this.contentEl.ownerDocument.activeElement === input) input.select();
+      };
+      new ResizeObserver(fit).observe(input);
       // Pasted text counts as typed. Entering the field selects it, so typing replaces the date.
       input.addEventListener('input', () => { typed = true; applied = ''; this.dateTyping = input; });
       // The same goes for a click; an arrow key places the caret, to change part of the date.

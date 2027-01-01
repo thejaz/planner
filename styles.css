@@ -27,7 +27,7 @@
 }
 .planner-tabs button { padding: 5px 12px; border-radius: 6px; font-size: .875em; font-weight: 600; }
 .planner-tabs button.is-active { color: var(--text-accent); background: var(--background-modifier-hover); }
-.planner-date-navigation { display: grid; grid-template-columns: 32px minmax(0, 158px) 32px auto; align-items: center; gap: 6px; }
+.planner-date-navigation { display: grid; grid-template-columns: 32px minmax(0, 178px) 32px auto; align-items: center; gap: 6px; }
 .planner-date-navigation input { font-variant-numeric: tabular-nums; min-width: 0; width: 100%; font-size: .875em; color: var(--text-normal); }
 .planner-icon { padding: 0; }
 .planner-header .planner-icon span { display: flex; align-items: center; justify-content: center; }
